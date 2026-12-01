@@ -338,12 +338,25 @@ def _send_email(to, customer, docx_bytes, text, rec_link=None):
         raise RuntimeError('אין כתובת מייל ללקוח')
     from services import email_layout as L
     card = (L.title(f'שלום {escape((customer.name or "").split()[0])}, התמלול מוכן' if customer.name else 'התמלול מוכן')
-            + L.meta('הקלטה עם עריכה')
-            + L.attachment_box('תמלול_עם_עריכה.docx', 'התמלול המעוצב מצורף כקובץ Word'))
-    if rec_link:
-        card += L.recording_button(rec_link)
-    card += L.transcript_box(text)
-    html = L.document(L.wrap(card, phone=customer.phone))
+            + L.meta('הקלטה עם עריכה'))
+    new = False
+    try:
+        from models import Settings
+        row = Settings.query.filter_by(key='email_design_v2').first()
+        new = bool(row and row.value == '1')
+    except Exception:
+        pass
+    if new:          # העיצוב החדש (הגדרה email_design_v2) - כמו במייל התמלול הרגיל
+        card += L.attachment_box('תמלול_עם_עריכה.docx', 'התמלול המעוצב מצורף כקובץ Word')
+        if rec_link:
+            card += L.recording_button(rec_link)
+        card += L.transcript_box(text)
+        html = L.document(L.wrap(card, phone=customer.phone))
+    else:
+        card += L.text_block(text)
+        if rec_link:
+            card += L.button(rec_link, 'להורדת ההקלטה')
+        html = L.wrap(card, phone=customer.phone)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
                to_emails=to, subject='תמלול - הקלטה עם עריכה', html_content=html)
     msg.attachment = Attachment(FileContent(base64.b64encode(docx_bytes).decode()), FileName('תמלול_עם_עריכה.docx'),

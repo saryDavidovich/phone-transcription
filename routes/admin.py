@@ -2077,6 +2077,35 @@ def _portal_info(customer):
             'locked': CA.locked(acc), 'has_email': bool((customer.email or '').strip())}
 
 
+@admin_bp.route('/settings/email-design', methods=['POST'])
+@login_required
+def email_design_save():
+    """העיצוב החדש של מייל התמלול: דלוק/כבוי לכל הלקוחות, ושליחת מייל לדוגמה (תמיד בעיצוב החדש)."""
+    import types
+    if request.form.get('action') == 'sample':
+        from services.transcribe import _send_email
+        from services import admin_tasks as AT
+        to = (request.form.get('to') or '').strip() or AT.report_email()
+        if '@' not in to:
+            flash('אין כתובת מייל לשליחת הדוגמה')
+            return redirect(url_for('admin.settings') + '#email-design')
+        sample = ('זהו מייל לדוגמה בעיצוב החדש. כך ייראה התמלול ששולחים ללקוחות.\n\n'
+                  'שלום לכולם, היום נמשיך בסוגיא של שנים אוחזין בטלית. אמרנו בשיעור הקודם שזה אומר אני מצאתיה '
+                  'וזה אומר אני מצאתיה, וזה אומר כולה שלי וזה אומר כולה שלי.\n\n'
+                  'הגמרא שואלת למה צריך את שתי הלשונות, ומתרצת שהרישא במציאה והסיפא במקח וממכר.\n\n') * 4
+        rec = Recording.query.filter(Recording.rec_url.like('%call2all%')).order_by(Recording.id.desc()).first()
+        from routes.recording_proxy import recording_download_url
+        link = recording_download_url(rec.id) if rec else None      # הקלטה אמיתית - כדי שהכפתור יעבוד
+        fake = types.SimpleNamespace(name='משה כהן (דוגמה)', phone=None, institution_id=None)
+        _send_email(to, sample, fake, link or url_for('admin.settings', _external=True), 2832,
+                    force_new_design=True, subject_prefix='[דוגמה] ')
+        flash(f'✔ מייל לדוגמה בעיצוב החדש נשלח ל-{to}')
+    else:
+        set_setting('email_design_v2', '1' if request.form.get('on') == '1' else '0')
+        flash('✔ העיצוב החדש של מייל התמלול ' + ('הופעל לכל הלקוחות' if request.form.get('on') == '1' else 'כבוי'))
+    return redirect(url_for('admin.settings') + '#email-design')
+
+
 @admin_bp.route('/settings/transcribe-engine', methods=['POST'])
 @login_required
 def transcribe_engine_save():
@@ -2309,6 +2338,7 @@ def settings():
               'v3_clean': get_setting('transcribe_v3_clean', '0') == '1',
               'v3_brief': get_setting('transcribe_v3_brief', '1') != '0',
               'vad': get_setting('vad_enabled', '1') != '0',
+              'email_v2': get_setting('email_design_v2', '0') == '1',
               'signup': get_setting('customer_signup_on', '0') == '1',
               'phone_link': get_setting('phone_link_ivr_on', '0') == '1',
               'auto_topup': get_setting('auto_topup_on', '0') == '1',

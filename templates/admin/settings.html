@@ -35,7 +35,7 @@
 
 <nav class="st-nav">
   <a href="#prices">💰 מחירים</a><a href="#services">🧩 שירותים</a><a href="#bonus">🎁 מבצעים ובונוסים</a>
-  <a href="#engine">🎙️ מנוע תמלול</a><a href="#customer-portal">🔐 אזור אישי</a><a href="#fax-test">📠 פקס</a>
+  <a href="#engine">🎙️ מנוע תמלול</a><a href="#email-design">✉️ מייל התמלול</a><a href="#customer-portal">🔐 אזור אישי</a><a href="#fax-test">📠 פקס</a>
   <a href="#connections">🔌 חיבורים</a><a href="#slow-pages">🐢 ביצועים</a>
 </nav>
 
@@ -185,6 +185,23 @@
     <a class="btn" href="{{ url_for('admin.transcribe_compare') }}">⚖️ השוואת v2 מול v3</a>
     <a class="btn" href="{{ url_for('admin.test_transcribe') }}">🧪 בדיקת תמלול מקובץ</a>
   </form>
+</div>
+
+<!-- ===== מייל התמלול ===== -->
+<div class="card st-sec" id="email-design">
+  <div class="st-h">✉️ עיצוב מייל התמלול {{ tip('העיצוב החדש: כרטיס Word בולט למעלה, כפתור כחול להאזנה להקלטה, ותוכן התמלול בתיבה צהובה שנפתחת כשמעבירים עליה את העכבר') }}</div>
+  <div class="st-row">
+    <form method="post" action="{{ url_for('admin.email_design_save') }}" class="st-row">
+      <input type="hidden" name="action" value="sample">
+      <div><label class="form-label">מייל לדוגמה אל {{ tip('תמיד בעיצוב החדש, עם תמלול לדוגמה ו-Word מצורף. ללקוחות לא נשלח כלום') }}</label>
+        <input class="form-input" name="to" type="email" dir="ltr" placeholder="ריק = המייל של המנהל" style="width:240px"></div>
+      <button class="btn" type="submit">📨 שליחת מייל לדוגמה</button>
+    </form>
+    <form method="post" action="{{ url_for('admin.email_design_save') }}" class="st-row">
+      <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="on" value="1" {{ 'checked' if portal.email_v2 }}> העיצוב החדש לכל הלקוחות</label>
+      <button class="btn btn-primary" type="submit">💾 שמירה</button>
+    </form>
+  </div>
 </div>
 
 <!-- ===== אזור אישי ===== -->
