@@ -2491,36 +2491,22 @@ def handle_fax_delivery_webhook(data):
 
 
 def transcript_email_html(customer, transcript, rec_url, duration_str, source_filename, is_premium, word_name,
-                          today, first_name, force_new=False):
-    """גוף מייל התמלול. העיצוב החדש (הגדרה email_design_v2, או force_new למייל הדוגמה):
-    כרטיס Word בולט למעלה, כפתור הקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר."""
+                          today, first_name):
+    """גוף מייל התמלול: כרטיס Word בולט למעלה (לקוחות לא ראו שהוא מצורף - הוא בתחתית המייל),
+    כפתור להאזנה להקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר (services/email_layout)."""
     from html import escape as _esc
     from services import email_layout as L
-    new = force_new
-    if not new:
-        try:
-            from models import Settings
-            row = Settings.query.filter_by(key='email_design_v2').first()
-            new = bool(row and row.value == '1')
-        except Exception:
-            new = False
-    head = (L.badge(is_premium)
+    card = (L.badge(is_premium)
             + L.title(f'שלום {_esc(first_name)}, התמלול מוכן' if first_name else 'התמלול מוכן')
-            + L.meta((f'{_esc(source_filename)} · ' if source_filename else '') + f'{today} · משך {duration_str} דקות'))
-    if not new:
-        card = head + L.text_block(transcript)
-        if not source_filename and rec_url:          # הקלטה שהתקבלה במייל - אין קישור להורדה
-            card += L.button(rec_url, 'להורדת ההקלטה')
-        return L.wrap(card, phone=getattr(customer, 'phone', None))
-    card = head + L.attachment_box(word_name)
-    if not source_filename and rec_url:
+            + L.meta((f'{_esc(source_filename)} · ' if source_filename else '') + f'{today} · משך {duration_str} דקות')
+            + L.attachment_box(word_name))
+    if not source_filename and rec_url:          # הקלטה שהתקבלה במייל - אין קישור להורדה
         card += L.recording_button(rec_url)
     card += L.transcript_box(transcript)
     return L.document(L.wrap(card, phone=getattr(customer, 'phone', None)))
 
 
-def _send_email(to, transcript, customer, rec_url, duration_seconds, source_filename=None, is_premium=False,
-                force_new_design=False, subject_prefix=''):
+def _send_email(to, transcript, customer, rec_url, duration_seconds, source_filename=None, is_premium=False):
     if _is_system_inbound_address(to):
         log.error(f"חסימת שליחת מייל תמלול לכתובת המערכת עצמה ({to}) - מניעת לולאה")
         return
@@ -2556,13 +2542,13 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
         first_name = (customer.name or '').split()[0] if customer is not None and getattr(customer, 'name', None) else ''
         word_name = f'תמלול_{name}.docx'
         html = transcript_email_html(customer, transcript, rec_url, duration_str, source_filename, is_premium,
-                                     word_name, today, first_name, force_new=force_new_design)
+                                     word_name, today, first_name)
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to,
-            subject=subject_prefix + (f'תמלול שיחה - {title}' if source_filename else f'תמלול שיחה - {name}'),
+            subject=f'תמלול שיחה - {title}' if source_filename else f'תמלול שיחה - {name}',
             html_content=html
         )
         message.attachment = Attachment(
