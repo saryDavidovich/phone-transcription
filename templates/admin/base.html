@@ -768,20 +768,27 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
 </aside>
 <script>
 (function () {   // התפריט תמיד נכנס בגובה החלון - בלי גלילה: מצופף בהדרגה עד שהכל נכנס
-  var sb = document.querySelector('.sidebar'), nav = sb && sb.querySelector('.sidebar-nav');
-  if (!nav) return;
   function fit() {   // בלי אנימציה בזמן המדידה (אחרת הריווח "נוסע" לאט והמדידה שגויה)
+    var sb = document.querySelector('.sidebar'), nav = sb && sb.querySelector('.sidebar-nav');
+    if (!nav) return;
     sb.classList.add('nav-measure');
     sb.classList.remove('dense-1', 'dense-2', 'dense-3');
     for (var k = 1; k <= 3 && nav.scrollHeight > nav.clientHeight + 1; k++) sb.classList.add('dense-' + k);
     void nav.offsetHeight; sb.classList.remove('nav-measure');
   }
   var tm; function later() { clearTimeout(tm); tm = setTimeout(fit, 60); }
-  fit(); window.addEventListener('resize', later); window.addEventListener('load', fit);
+  fit();
+  var nav = document.querySelector('.sidebar-nav');
+  if (nav && window.MutationObserver) new MutationObserver(later).observe(nav, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+  if (window.__navFitOn) return;   // מאזינים קבועים - פעם אחת בלבד (גם במעבר עמודים של Turbo)
+  window.__navFitOn = 1;
+  window.addEventListener('resize', later); window.addEventListener('load', fit);
+  document.addEventListener('turbo:load', fit);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
-  if (window.MutationObserver) new MutationObserver(later).observe(nav, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
 })();
-document.addEventListener('DOMContentLoaded', function () {   // סרגל פעולות צף לרשימות עם סימון מרובה
+(function () {   // סרגל פעולות צף לרשימות עם סימון מרובה
+  if (window.__bulkOn) return;   // פעם אחת בלבד (Turbo מריץ את הסקריפט בכל מעבר עמוד)
+  window.__bulkOn = 1;
   // נשלף מחדש בכל בדיקה - חלקים בכרטיס הלקוח נטענים ברקע אחרי טעינת העמוד
   function update() {
     document.querySelectorAll('[data-bulkbar]').forEach(function (bar) {
@@ -820,8 +827,17 @@ document.addEventListener('DOMContentLoaded', function () {   // סרגל פעו
   // גם "בחר הכל" שמסמן בקוד (בלי אירוע change) נתפס - בודקים אחרי כל לחיצה
   document.addEventListener('change', function () { setTimeout(update, 0); }, true);
   document.addEventListener('click', function () { setTimeout(update, 0); }, true);
-  update();
-});
+  document.addEventListener('turbo:load', update);
+  // לפני שמירת העמוד במטמון של Turbo - מחזירים את הסרגל למקומו (אחרת הוא "נתקע" צף בחזרה לעמוד)
+  document.addEventListener('turbo:before-cache', function () {
+    document.querySelectorAll('[data-bulkbar]').forEach(function (bar) {
+      if (!bar._ph) return;
+      bar._ph.parentNode.insertBefore(bar, bar._ph);
+      bar.querySelectorAll('[form]').forEach(function (el) { if (el._bulkForm) { el.removeAttribute('form'); el._bulkForm = 0; } });
+      bar._ph.remove(); bar._ph = null; bar._cnt.remove(); bar._cnt = null; bar.classList.remove('bulk-floating');
+    });
+  });
+})();
 document.querySelectorAll('.pl-copy').forEach(function (b) {
   b.addEventListener('click', function () {
     var url = location.origin + b.dataset.path, done = function () { b.classList.add('ok'); setTimeout(function () { b.classList.remove('ok'); }, 1500); };
