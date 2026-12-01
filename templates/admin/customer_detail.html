@@ -827,10 +827,12 @@ function confirmOcrDelete() {
 
 {% for t in threads %}
 <div id="thread-{{ t.id }}" style="margin-top:20px;scroll-margin-top:20px" class="table-card">
-  <div class="table-header" style="display:flex;justify-content:space-between;align-items:center">
-    <span class="table-title">💬 שיחה מ-{{ t.created_at | il_time }}</span>
+  <div class="table-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <span><span class="table-title">💬 שיחה מ-{{ t.created_at | il_time }}</span>
+      <span style="display:block;font-size:12px;color:var(--text2);margin-top:2px;font-weight:400">
+        {{ customer.name ~ ' · ' if customer.name }}{{ customer.phone or '' }}{% if customer.email %} · <a href="mailto:{{ customer.email }}" style="color:inherit">{{ customer.email }}</a>{% endif %}</span></span>
     {% set t_pending = t.messages|selectattr('direction', 'equalto', 'in')|rejectattr('is_read')|list %}
-    {% if t_pending %}<span style="display:flex;align-items:center;gap:8px;margin-inline-start:auto;margin-inline-end:10px">
+    {% if t_pending %}<span style="display:flex;align-items:center;gap:8px;margin-inline-start:auto;flex-wrap:wrap">
       <span style="color:#ef4444;font-size:13px">● {{ t_pending|length }} ממתינות לטיפול</span>
       <button type="button" style="border:1px solid #22c55e;background:rgba(34,197,94,.12);color:#22c55e;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:13px"
         onclick="openHandled('{{ url_for('admin.customer_thread_handled', tid=t.id) }}', 'שיחה מ-{{ t.created_at | il_time }}', {back:'customer'})">✔ טופל</button></span>{% endif %}
@@ -924,7 +926,8 @@ function confirmOcrDelete() {
         document.dispatchEvent(new Event('turbo:load'));   // כפתורי חיוג/העתקה, צ'אטים בסוף וכו' גם בתוכן החדש
         var ry = window.__restoreY;
         if (ry && Date.now() - ry.t < 8000) window.scrollTo(0, ry.y);
-        if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+        if (location.hash) { var t = document.getElementById(location.hash.slice(1));
+          if (t) { var dd = t.closest('details.cd-sec'); if (dd) dd.open = true; t.scrollIntoView({block: 'start'}); } }
       })
       .catch(function () {
         document.querySelectorAll('.lazy-ph').forEach(function (ph) {
@@ -963,7 +966,9 @@ function confirmOcrDelete() {
   if (location.hash) {             // קישור/חזרה לחלק מסוים (למשל אחרי שליחת טופס) - פותחים אותו
     var t = document.getElementById(location.hash.slice(1));
     var d = t && t.closest('details.cd-sec');
-    if (d) { d.open = true; setTimeout(function () { t.scrollIntoView(); }, 50); }
+    // שיחה שעוד לא נטענה (העמוד עולה בלי החלקים הכבדים) - פותחים את "שיחות" מיד; הגלילה אליה אחרי הטעינה
+    if (!d && /^#thread-\d+$/.test(location.hash)) d = document.querySelector('details.cd-sec[data-sec="threads"]');
+    if (d) { d.open = true; if (t) setTimeout(function () { t.scrollIntoView(); }, 50); }
   }
   window.cdAll = function (v) { document.querySelectorAll('details.cd-sec').forEach(function (d) { d.open = v; }); };
 })();

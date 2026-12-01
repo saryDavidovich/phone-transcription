@@ -13,7 +13,7 @@
 .ad-kpi .l { font-size:12px; color:var(--text2) } .ad-kpi .v { font-size:24px; font-weight:800; margin-top:2px } .ad-kpi .s { font-size:11.5px; color:var(--text3) }
 .ad-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:14px; position:relative }
 .ad-card h3 { font-size:15px; margin:0 0 4px } .ad-card .sub { font-size:12px; color:var(--text3); margin-bottom:10px }
-.ad-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px } @media (max-width:1100px) { .ad-grid { grid-template-columns:1fr } }
+.ad-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px } @media (max-width:1100px) { .ad-grid { grid-template-columns:minmax(0,1fr) } }
 .ad-card svg text { fill:var(--text2); font-family:'Heebo',sans-serif }
 .ad-tip { position:fixed; pointer-events:none; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:6px 10px;
   font-size:12.5px; color:var(--text); box-shadow:0 6px 20px rgba(0,0,0,.35); z-index:600; display:none; white-space:nowrap }
@@ -99,7 +99,7 @@ table.ad-t tr.sel td { background:color-mix(in srgb, var(--accent) 14%, transpar
 <div class="ad-grid">
   <div class="ad-card"><h3>לפי יום בשבוע</h3><div class="sub">ממוצע לקוחות חדשים ליום, בטווח שנבחר</div><div id="chWd"></div></div>
   <div class="ad-card"><h3>הימים העמוסים ביותר</h3><div class="sub">10 הימים עם הכי הרבה הצטרפויות בטווח</div>
-    <table class="ad-t no-fit" id="adTop"><thead><tr><th>תאריך</th><th>יום</th><th>לקוחות</th><th>פרסום פעיל</th></tr></thead><tbody></tbody></table></div>
+    <div class="ad-scroll"><table class="ad-t no-fit" id="adTop"><thead><tr><th>תאריך</th><th>יום</th><th>לקוחות</th><th>פרסום פעיל</th></tr></thead><tbody></tbody></table></div></div>
 </div>
 
 <div class="ad-card"><h3>שעות ההצטרפות</h3><div class="sub">כמה לקוחות הצטרפו בכל שעה ובכל יום בשבוע (שעון ישראל) - כהה יותר = יותר</div><div class="ad-scroll" id="chHeat"></div></div>
@@ -107,15 +107,15 @@ table.ad-t tr.sel td { background:color-mix(in srgb, var(--accent) 14%, transpar
 <div class="ad-grid">
   <div class="ad-card"><h3>משפך: מהצטרפות לתשלום</h3><div class="sub">הלקוחות שהצטרפו בטווח</div><div id="chFunnel"></div></div>
   <div class="ad-card"><h3>לפי סוג פרסום</h3><div class="sub">הלקוחות שהצטרפו בטווח</div>
-    <table class="ad-t no-fit" id="adKind"><thead><tr><th>סוג</th><th>לקוחות</th><th>משלמים</th><th>הכנסה</th></tr></thead><tbody></tbody></table></div>
+    <div class="ad-scroll"><table class="ad-t no-fit" id="adKind"><thead><tr><th>סוג</th><th>לקוחות</th><th>משלמים</th><th>הכנסה</th></tr></thead><tbody></tbody></table></div></div>
 </div>
 
 <div class="ad-card">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
     <div><h3>הלקוחות <span id="adListTitle" class="mut" style="font-weight:500"></span></h3><div class="sub">המקור "משוער" נקבע לפי התאריך; "ידני" - נקבע בכרטיס הלקוח</div></div>
-    <div style="display:flex;gap:6px;align-items:center">
-      <input id="adSearch" placeholder="חיפוש טלפון / שם" style="padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px">
-      <select id="adSrc" style="padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px"></select>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">
+      <input id="adSearch" placeholder="חיפוש טלפון / שם" style="min-width:0;width:150px;padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px">
+      <select id="adSrc" style="max-width:100%;padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px"></select>
       <a id="adListExport" class="btn btn-ghost" data-turbo="false" style="font-size:12.5px;padding:6px 12px">⬇ אקסל</a>
     </div>
   </div>
@@ -171,7 +171,7 @@ table.ad-t tr.sel td { background:color-mix(in srgb, var(--accent) 14%, transpar
   function campaignsOn(d) { return D.campaigns.filter(function (c) { return c.start <= d && d <= c.end; }); }
   function drawDaily() {
     var box = document.getElementById('chDaily'); box.innerHTML = '';
-    var S = series(), W = Math.max(box.clientWidth || 800, 320), H = 260, L = 34, R = 8, T = 10, B = 26;
+    var S = series(), W = Math.max(box.clientWidth || 800, 240), H = 260, L = 34, R = 8, T = 10, B = 26;
     var svg = el('svg', {width: W, height: H, viewBox: '0 0 ' + W + ' ' + H}, box);
     var maxV = niceMax(Math.max.apply(null, S.map(function (s) { return s.n; }).concat([gran === 'day' && D.baseline ? D.baseline : 0, 1])));
     var iw = W - L - R, ih = H - T - B, n = S.length || 1, bw = iw / n;
@@ -268,7 +268,7 @@ table.ad-t tr.sel td { background:color-mix(in srgb, var(--accent) 14%, transpar
     var box = document.getElementById('chComp'); box.innerHTML = '';
     var G = D.comparison.filter(function (g) { return g.id !== ORG; }).slice(0, 12).reverse();
     if (!G.length) { box.innerHTML = '<div class="mut" style="font-size:13px">עוד לא הוזנו פרסומים - לחץ "＋ פרסום חדש" למעלה.</div>'; return; }
-    var W = Math.max(box.clientWidth || 800, 320), H = 200, T = 10, B = 40, L = 30, R = 8;
+    var W = Math.max(box.clientWidth || 800, 240), H = 200, T = 10, B = 40, L = 30, R = 8;
     var svg = el('svg', {width: W, height: H}, box), iw = W - L - R, ih = H - T - B, gw = iw / G.length;
     var maxV = niceMax(Math.max.apply(null, G.map(function (g) { return Math.max(g.customers, g.extra || 0); }).concat([1])));
     function Y(v) { return T + ih - Math.max(0, v) / maxV * ih; }
@@ -291,7 +291,7 @@ table.ad-t tr.sel td { background:color-mix(in srgb, var(--accent) 14%, transpar
   // ── יום בשבוע ──
   function drawWd() {
     var box = document.getElementById('chWd'); box.innerHTML = '';
-    var W = Math.max(box.clientWidth || 400, 280), H = 190, T = 16, B = 24, L = 8, R = 8, n = 7;
+    var W = Math.max(box.clientWidth || 400, 240), H = 190, T = 16, B = 24, L = 8, R = 8, n = 7;
     var svg = el('svg', {width: W, height: H}, box), iw = W - L - R, ih = H - T - B, gw = iw / n;
     var A = D.weekday.avg, maxV = Math.max.apply(null, A.concat([0.0001])), best = A.indexOf(Math.max.apply(null, A));
     A.forEach(function (v, i) {
