@@ -144,11 +144,10 @@ def _word_icon():
 
 
 def _play_icon():
+    # תו טקסט רגיל (U+25BA, לא אימוג'י) - משולש מגבולות שקופים לא מוצג ב-Gmail
     return ('<span style="display:inline-block;width:32px;height:32px;border-radius:50%;background:#ffffff;'
-            'vertical-align:middle;margin-left:10px;text-align:center;font-size:0;line-height:32px">'
-            f'<span style="display:inline-block;width:0;height:0;border-top:8px solid transparent;'
-            f'border-bottom:8px solid transparent;border-left:13px solid {BLUE};vertical-align:middle;'
-            'margin-right:3px"></span></span>')
+            f'vertical-align:middle;margin-left:10px;text-align:center;color:{BLUE};font-size:17px;'
+            'line-height:32px;font-family:Arial,sans-serif">&#9658;</span>')
 
 
 def _doc_icon():
@@ -171,7 +170,7 @@ def attachment_box(filename, what='התמלול המלא מצורף כקובץ W
             '</td></tr></table>')
 
 
-def recording_button(href, label='להאזנה ולהורדת ההקלטה'):
+def recording_button(href, label='להורדת ההקלטה'):
     return (f'<div style="margin-top:14px"><a href="{escape(href, quote=True)}" style="display:block;background:{BLUE};'
             'color:#ffffff;text-decoration:none;font-weight:bold;font-size:19px;padding:15px 18px;border-radius:16px;'
             f'text-align:center">{_play_icon()}{escape(label)}</a></div>')

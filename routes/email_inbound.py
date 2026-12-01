@@ -268,6 +268,14 @@ def _is_conversation_reply(subject):
     return cleaned.startswith(CONVERSATION_MARKER)
 
 
+def _message_subject(subject):
+    """שורת הנושא לשמירה עם הודעה מלקוח (מוצגת למנהל). נושא אוטומטי של שיחה ('Re: שירות לקוחות 050...') - לא."""
+    s = _clean_text(_strip_reply_prefixes(subject or ''))
+    if not s or s.startswith(CONVERSATION_MARKER):
+        return None
+    return s[:500]
+
+
 PROOFING_MARKER = 'הגהה'  # תחילת נושא המייל שהלקוח שולח בחזרה עם קובץ Word
 # מתוקן, ע"י לחיצה על הכפתור שמופיע במייל ההקראה עצמו (routes/dictate.py
 # ._proofing_mailto_link) - פורמט: "הגהה {טלפון} {page_id}"
@@ -1928,7 +1936,8 @@ def email_inbound():
                 db.session.flush()
 
             msg = CustomerMessage(thread_id=thread.id, customer_id=customer.id,
-                                   direction='in', body=body_text, is_read=False)
+                                   direction='in', body=body_text, is_read=False,
+                                   subject=_message_subject(subject))
             db.session.add(msg)
             db.session.commit()
             log.info(f"email-inbound: תגובת שיחה חדשה מלקוח {phone} (thread_id={thread.id})")
@@ -1961,7 +1970,8 @@ def email_inbound():
                     db.session.add(thread)
                     db.session.flush()
                 msg = CustomerMessage(thread_id=thread.id, customer_id=matched_customer.id,
-                                       direction='in', body=body_text, is_read=False)
+                                       direction='in', body=body_text, is_read=False,
+                                       subject=_message_subject(subject))
                 # מענה אוטומטי בלי קובץ - לא יותר מפעם ב-12 שעות לאותו לקוח (התכתבות שוטפת)
                 from datetime import datetime as _dt, timedelta as _td
                 recent_in = CustomerMessage.query.filter(

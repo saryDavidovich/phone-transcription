@@ -13,7 +13,7 @@
 <form method="POST" action="/admin/ocr/bulk-delete" id="bulkForm" onsubmit="return confirmBulkDelete()">
 <input type="hidden" name="next" value="{{ request.full_path }}">
 
-<div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
+<div data-bulkbar=".row-check" style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
   <button type="button" onclick="selectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☑ בחר הכל</button>
   <button type="button" onclick="deselectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☐ בטל הכל</button>
   <button type="submit" class="btn btn-danger" style="font-size:12px;padding:5px 14px">🗑️ מחק נבחרים</button>

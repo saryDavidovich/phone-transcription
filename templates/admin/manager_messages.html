@@ -30,7 +30,7 @@
       <a href="{{ url_for('admin.manager_messages', status='in_progress') }}" class="btn {{ 'btn-info' if status_filter=='in_progress' else 'btn-outline-info' }}">בטיפול</a>
       <a href="{{ url_for('admin.manager_messages', status='done') }}" class="btn {{ 'btn-success' if status_filter=='done' else 'btn-outline-success' }}">טופל</a>
     </div>
-    <div class="d-flex gap-1" id="bulk-actions" style="display:none!important">
+    <div class="d-flex gap-1" id="bulk-actions" data-bulkbar=".msg-checkbox" style="display:none!important">
       <select id="bulk-status" class="form-select form-select-sm" style="width:120px">
         <option value="">שנה סטטוס...</option>
         <option value="new">חדש</option>

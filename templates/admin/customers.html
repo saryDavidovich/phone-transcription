@@ -45,7 +45,7 @@
 <!-- טופס פעולות מרובות -->
 <form method="POST" action="/admin/customers/bulk-action" id="bulkForm" onsubmit="return confirmBulkAction()">
 
-<div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
+<div data-bulkbar=".row-check" style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
   <button type="button" onclick="selectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☑ בחר הכל</button>
   <button type="button" onclick="deselectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☐ בטל הכל</button>
   <select name="action" id="bulkActionSelect" onchange="onActionChange()" style="padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px">

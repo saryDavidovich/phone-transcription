@@ -431,6 +431,8 @@ body { font-family:'Heebo',sans-serif; background:var(--bg); color:var(--text); 
   body.nav-mini .sidebar:not(:hover) .nav-pin,
   body.nav-mini .sidebar:not(:hover) .nav-badge-text { opacity:0; pointer-events:none }
   body.nav-mini .sidebar:not(:hover) .nav-sub { display:none }
+  body.nav-mini .sidebar:not(:hover) .nav-chips, body.nav-mini .sidebar:not(:hover) .pl-copy { display:none }
+  body.nav-mini .sidebar:not(:hover) .nav-tools { flex-wrap:wrap; padding:4px 16px; gap:4px }
   body.nav-mini .sidebar:not(:hover) .sidebar-search input[name=q] { background:transparent; border-color:transparent; color:transparent; cursor:pointer }
   body.nav-mini .sidebar:not(:hover) .sidebar-search input::placeholder { color:transparent }
   body.nav-mini .sidebar:not(:hover) .nav-badge { position:absolute; right:38px; top:1px; min-width:17px; height:17px; padding:0 4px; font-size:10px; box-shadow:0 0 0 2px var(--surface) }
@@ -444,6 +446,8 @@ body { font-family:'Heebo',sans-serif; background:var(--bg); color:var(--text); 
   body:not(.nav-open) .sidebar:not(:hover) .nav-pin,
   body:not(.nav-open) .sidebar:not(:hover) .nav-badge-text { opacity:0; pointer-events:none }
   body:not(.nav-open) .sidebar:not(:hover) .nav-sub { display:none }
+  body:not(.nav-open) .sidebar:not(:hover) .nav-chips, body:not(.nav-open) .sidebar:not(:hover) .pl-copy { display:none }
+  body:not(.nav-open) .sidebar:not(:hover) .nav-tools { flex-wrap:wrap; padding:4px 16px; gap:4px }
   body:not(.nav-open) .sidebar:not(:hover) .sidebar-search input[name=q] { background:transparent; border-color:transparent; color:transparent; cursor:pointer }
   body:not(.nav-open) .sidebar:not(:hover) .sidebar-search input::placeholder { color:transparent }
   body:not(.nav-open) .sidebar:not(:hover) .nav-badge { position:absolute; right:38px; top:1px; min-width:17px; height:17px; padding:0 4px; font-size:10px; box-shadow:0 0 0 2px var(--surface) }
@@ -452,7 +456,40 @@ body { font-family:'Heebo',sans-serif; background:var(--bg); color:var(--text); 
 .nav-sub a { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text2); text-decoration:none; padding:2px 10px 2px 8px; border-radius:6px; margin-right:30px; }
 .nav-sub a:hover { background:var(--surface2); color:var(--text); }
 .nav-sub b { background:rgba(124,58,237,0.18); color:var(--accent2); border-radius:10px; padding:0 7px; font-size:11px; }
-.sidebar-bottom { padding:6px 17px 0; border-top:1px solid var(--border); }
+.sidebar-bottom { padding:6px 10px 0; border-top:1px solid var(--border); }
+/* שורות סמלים: כלים פחות שכיחים, וקישורי הכניסה */
+.nav-tools { display:flex; gap:6px; padding:6px 14px 2px; flex-wrap:nowrap; }
+.nav-tools.bottom { padding:2px 4px 2px; justify-content:space-between }
+.nav-tools a, .nav-tools .pl-copy { width:32px; height:32px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border-radius:9px;
+  color:var(--c, var(--text2)); background:color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); border:0; padding:0; text-decoration:none; cursor:pointer }
+.nav-tools a:hover, .nav-tools a.on { background:var(--c, var(--accent)); color:#fff }
+.nav-tools .pl-copy { width:24px; --c:#94a3b8; background:transparent }
+.nav-tools .pl-copy.ok { --c:#22c55e; background:color-mix(in srgb, #22c55e 18%, transparent) }
+.nav-tools .lo:hover { --c:var(--red) }
+.nav-chips { display:flex; gap:5px; padding:0 14px 3px 14px; margin-right:42px; margin-top:-2px }
+.nav-chips a { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; color:var(--text2); text-decoration:none; padding:1px 8px;
+  border-radius:12px; background:var(--surface2); border:1px solid var(--border); white-space:nowrap }
+.nav-chips a span { display:inline-flex; color:var(--c) }
+.nav-chips a:hover, .nav-chips a.on { color:var(--text); border-color:var(--accent) }
+/* בלי גלילה בשום מצב: כשהחלון נמוך, התפריט נעשה צפוף יותר (JS מוסיף dense-1..3) */
+.sidebar-nav { overflow:hidden !important }
+.sidebar.nav-measure, .sidebar.nav-measure * { transition:none !important }
+/* סרגל פעולות צף: מופיע מיד עם הסימון הראשון ברשימה (כל אלמנט עם data-bulkbar="<בורר תיבות הסימון>") */
+.bulk-floating { position:fixed !important; bottom:18px; left:24px; right:264px; width:max-content; max-width:calc(100vw - 300px);
+  margin:0 auto !important; z-index:500; background:var(--surface) !important; border:1px solid var(--accent) !important; border-radius:14px;
+  box-shadow:0 12px 34px rgba(0,0,0,.5); padding:10px 14px !important; animation:bulkIn .16s ease-out }
+@keyframes bulkIn { from { transform:translateY(14px); opacity:0 } to { transform:none; opacity:1 } }
+body.nav-mini .bulk-floating { right:88px; max-width:calc(100vw - 124px) }
+@media (max-width:900px) { .bulk-floating { right:76px; left:8px; max-width:calc(100vw - 84px) } }
+.bulk-count { display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:13px; color:var(--accent); white-space:nowrap }
+.bulk-count button { border:0; background:var(--surface2); color:var(--text2); border-radius:50%; width:22px; height:22px; cursor:pointer; font-size:12px; line-height:1 }
+.sidebar.dense-1 .nav-item { padding-top:2px; padding-bottom:2px }
+.sidebar.dense-1 .sidebar-logo { padding-bottom:6px } .sidebar.dense-1 .sidebar-search { padding-top:5px }
+.sidebar.dense-2 .nav-icon { width:25px; height:25px; border-radius:7px } .sidebar.dense-2 .nav-item { font-size:13px; padding-top:1px; padding-bottom:1px }
+.sidebar.dense-2 .nav-tools a { width:27px; height:27px }
+.sidebar.dense-3 .nav-icon { width:21px; height:21px } .sidebar.dense-3 .nav-icon .ico { width:15px; height:15px }
+.sidebar.dense-3 .nav-item { font-size:12.5px; padding-top:0; padding-bottom:0 } .sidebar.dense-3 .sidebar-search { display:none }
+.sidebar.dense-3 .nav-sub { display:none }
 .portal-links { display:flex; align-items:center; gap:6px; }
 .portal-links .logout-btn { flex:1; min-width:0; }
 .portal-links .logout-btn:hover { color:var(--accent); }
@@ -648,13 +685,15 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
   'fax': '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
   'panel': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
   'menu': '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  'ads': '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 8a5 5 0 0 1 0 8M18 5a9 9 0 0 1 0 14"/>',
+  'copy': '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 } %}
 {% macro ic(name, size=20) -%}
 <svg class="ico" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>
 {%- endmacro %}
 {% set ICON_COLORS = {'dashboard':'#4f6ef7','customers':'#0ea5e9','institutions':'#8b5cf6','recordings':'#ec4899',
   'reports':'#10b981','calls':'#14b8a6','settings':'#64748b','install':'#6366f1','maintenance':'#ef4444',
-  'ocr':'#f59e0b','dictate':'#a855f7','messages':'#f43f5e','broadcast':'#f97316','narrator':'#06b6d4','dev':'#84cc16','tasks':'#eab308'} %}
+  'ocr':'#f59e0b','dictate':'#a855f7','messages':'#f43f5e','broadcast':'#f97316','narrator':'#06b6d4','dev':'#84cc16','tasks':'#eab308','ads':'#f97316'} %}
 {% macro nav(href, icon, label, active=False, extra='') -%}
 <a href="{{ href }}" class="nav-item {% if active %}active{% endif %}" title="{{ label }}" {{ extra|safe }}>
   <span class="nav-icon" style="--c:{{ ICON_COLORS.get(icon, '#4f6ef7') }}">{{ ic(icon, 18) }}</span><span class="nav-label">{{ label }}</span>{{ caller() if caller else '' }}
@@ -681,16 +720,14 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
     {{ nav('/admin/customers', 'customers', 'לקוחות', request.endpoint in ['admin.customers','admin.customer_detail']) }}
     {{ nav('/admin/institutions', 'institutions', 'מוסדות', request.endpoint in ['admin.institutions','admin.institution_detail']) }}
     {{ nav('/admin/recordings', 'recordings', 'הקלטות', request.endpoint in ['admin.recordings','admin.recording_detail']) }}
-    {{ nav('/admin/reports', 'reports', 'דוחות', request.endpoint == 'admin.reports') }}
-    {{ nav('/admin/calls-report', 'calls', 'דוח שיחות', request.endpoint == 'admin.calls_report') }}
-    {{ nav('/admin/settings', 'settings', 'הגדרות', request.endpoint == 'admin.settings') }}
-    {{ nav('#', 'install', 'התקנה כתוכנה במחשב', False, 'id="pwaInstall" style="display:none" onclick="pwaInstall();return false"') }}
-    {% call nav('/admin/maintenance', 'maintenance', 'מצב תחזוקה', request.endpoint == 'admin.maintenance',
-                'style="background:rgba(239,68,68,.14);color:#ef4444;font-weight:700"' if maintenance_on else '') %}
-      {% if maintenance_on %}<span class="mt-pulse nav-badge-text" title="מצב תחזוקה פעיל - הקלטות לא מתומללות">פעיל</span>{% endif %}
-      {% if not maintenance_on and deploy_last_status %}<span class="nav-badge-text" style="margin-right:auto;font-weight:700;font-size:14px;background:none;{% if deploy_last_status == 'ok' %}color:#22c55e{% elif deploy_last_status == 'failed' %}color:#ef4444{% else %}color:#eab308{% endif %}"
-        title="{{ {'ok':'עדכון הגרסה האחרון עבר תקין','failed':'עדכון הגרסה האחרון לא עלה - פרטים בדף','building':'עדכון גרסה בבנייה'}.get(deploy_last_status, '') }}">{{ {'ok':'✓','failed':'✗','building':'⏳'}.get(deploy_last_status, '') }}</span>{% endif %}
+    {% call nav('/admin/messages', 'messages', 'הודעות למנהל', request.endpoint in ['admin.manager_messages', 'admin.inbox_thread_detail']) %}
+      {% if new_messages_count > 0 %}<span class="nav-badge" style="background:#ef4444" title="סה״כ ממתינות לטיפול בכל הלשוניות">{{ new_messages_count }}</span>{% endif %}
     {% endcall %}
+    {{ nav('/admin/reports', 'reports', 'דוחות', request.endpoint in ['admin.reports', 'admin.calls_report', 'admin.ads'] or (request.endpoint or '').startswith('admin.ads_')) }}
+    <div class="nav-chips">
+      <a href="/admin/calls-report" class="{{ 'on' if request.endpoint == 'admin.calls_report' }}" title="דוח שיחות"><span style="--c:#14b8a6">{{ ic('calls', 14) }}</span>שיחות</a>
+      <a href="/admin/ads" class="{{ 'on' if (request.endpoint or '').startswith('admin.ads') }}" title="ניתוח פרסומות"><span style="--c:#f97316">{{ ic('ads', 14) }}</span>פרסומות</a>
+    </div>
     {{ nav('/admin/ocr', 'ocr', 'זיהוי כתב יד', request.endpoint in ['admin.ocr_list','admin.ocr_detail']) }}
     {% set dp = dictate_pending() if dictate_pending is defined else {'total': 0, 'open': 0, 'proof': 0, 'fax': 0} %}
     {% call nav('/admin/dictate', 'dictate', 'הקראת כתבי-יד', request.blueprint == 'dictate') %}
@@ -703,34 +740,91 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
       {% if dp.fax %}<a href="/admin/dictate?status=fax"><span>{{ ic('fax', 14) }} פקסים לשיוך</span> <b>{{ dp.fax }}</b></a>{% endif %}
     </div>
     {% endif %}
-    {% call nav('/admin/messages', 'messages', 'הודעות למנהל', request.endpoint in ['admin.manager_messages', 'admin.inbox_thread_detail']) %}
-      {% if new_messages_count > 0 %}<span class="nav-badge" style="background:#ef4444" title="סה״כ ממתינות לטיפול בכל הלשוניות">{{ new_messages_count }}</span>{% endif %}
+    {{ nav('/admin/settings', 'settings', 'הגדרות', request.endpoint == 'admin.settings') }}
+    {% call nav('/admin/maintenance', 'maintenance', 'מצב תחזוקה', request.endpoint == 'admin.maintenance',
+                'style="background:rgba(239,68,68,.14);color:#ef4444;font-weight:700"' if maintenance_on else '') %}
+      {% if maintenance_on %}<span class="mt-pulse nav-badge-text" title="מצב תחזוקה פעיל - הקלטות לא מתומללות">פעיל</span>{% endif %}
+      {% if not maintenance_on and deploy_last_status %}<span class="nav-badge-text" style="margin-right:auto;font-weight:700;font-size:14px;background:none;{% if deploy_last_status == 'ok' %}color:#22c55e{% elif deploy_last_status == 'failed' %}color:#ef4444{% else %}color:#eab308{% endif %}"
+        title="{{ {'ok':'עדכון הגרסה האחרון עבר תקין','failed':'עדכון הגרסה האחרון לא עלה - פרטים בדף','building':'עדכון גרסה בבנייה'}.get(deploy_last_status, '') }}">{{ {'ok':'✓','failed':'✗','building':'⏳'}.get(deploy_last_status, '') }}</span>{% endif %}
     {% endcall %}
-    {{ nav('/admin/broadcast', 'broadcast', 'הודעה תפוצתית', request.endpoint in ['admin.broadcast_message','admin.broadcast_test','admin.broadcast_send']) }}
-    {{ nav('/admin/narrator', 'narrator', 'קריין והודעות מערכת', request.endpoint and request.endpoint.startswith('admin.narrator')) }}
-    {{ nav('/admin/dev-requests', 'dev', 'בקשות פיתוח', request.endpoint and request.endpoint.startswith('admin.dev_')) }}
+    {# כלים פחות שכיחים - שורה אחת של סמלים (שם מלא בריחוף), כדי שהתפריט ייכנס בלי גלילה #}
+    <div class="nav-tools">
+      <a href="/admin/broadcast" class="{{ 'on' if request.endpoint in ['admin.broadcast_message','admin.broadcast_test','admin.broadcast_send'] }}" title="הודעה תפוצתית" style="--c:#f97316">{{ ic('broadcast', 17) }}</a>
+      <a href="/admin/narrator" class="{{ 'on' if request.endpoint and request.endpoint.startswith('admin.narrator') }}" title="קריין והודעות מערכת" style="--c:#06b6d4">{{ ic('narrator', 17) }}</a>
+      <a href="/admin/dev-requests" class="{{ 'on' if request.endpoint and request.endpoint.startswith('admin.dev_') }}" title="בקשות פיתוח" style="--c:#84cc16">{{ ic('dev', 17) }}</a>
+      <a href="#" id="pwaInstall" style="display:none;--c:#6366f1" onclick="pwaInstall();return false" title="התקנה כתוכנה במחשב">{{ ic('install', 17) }}</a>
+    </div>
   </nav>
   <div class="sidebar-bottom">
-    {# קישורי הכניסה של המוסדות והלקוחות - נפתחים בלשונית חדשה; העתקה בלחיצה על סמל ההעתקה #}
-    <div class="portal-links">
-      <a href="/institution/login" target="_blank" rel="noopener" class="logout-btn" title="דף הכניסה של המוסדות - נפתח בלשונית חדשה">
-        <span class="nav-icon">{{ ic('institutions', 17) }}</span><span class="nav-label">כניסת מוסדות ↗</span></a>
-      <button type="button" class="pl-copy nav-label" data-path="/institution/login" title="העתקת הקישור">העתקה</button>
+    {# קישורי הכניסה (בלשונית חדשה) + העתקה, והתנתקות - בשורה אחת #}
+    <div class="nav-tools bottom">
+      <a href="/institution/login" target="_blank" rel="noopener" title="כניסת מוסדות - נפתח בלשונית חדשה" style="--c:#8b5cf6">{{ ic('institutions', 17) }}</a>
+      <button type="button" class="pl-copy" data-path="/institution/login" title="העתקת הקישור לכניסת מוסדות">{{ ic('copy', 14) }}</button>
+      <a href="/my/login" target="_blank" rel="noopener" title="האזור האישי ללקוחות - נפתח בלשונית חדשה" style="--c:#0ea5e9">{{ ic('customers', 17) }}</a>
+      <button type="button" class="pl-copy" data-path="/my/login" title="העתקת הקישור לאזור הלקוחות">{{ ic('copy', 14) }}</button>
+      <a href="/admin/logout" class="lo" title="התנתקות" style="--c:#94a3b8">{{ ic('logout', 17) }}</a>
     </div>
-    <div class="portal-links">
-      <a href="/my/login" target="_blank" rel="noopener" class="logout-btn" title="האזור האישי ללקוחות פרטיים - נפתח בלשונית חדשה">
-        <span class="nav-icon">{{ ic('customers', 17) }}</span><span class="nav-label">אזור לקוחות ↗</span></a>
-      <button type="button" class="pl-copy nav-label" data-path="/my/login" title="העתקת הקישור">העתקה</button>
-    </div>
-    <a href="/admin/logout" class="logout-btn" title="התנתקות">
-      <span class="nav-icon">{{ ic('logout', 17) }}</span><span class="nav-label">התנתקות</span>
-    </a>
   </div>
 </aside>
 <script>
+(function () {   // התפריט תמיד נכנס בגובה החלון - בלי גלילה: מצופף בהדרגה עד שהכל נכנס
+  var sb = document.querySelector('.sidebar'), nav = sb && sb.querySelector('.sidebar-nav');
+  if (!nav) return;
+  function fit() {   // בלי אנימציה בזמן המדידה (אחרת הריווח "נוסע" לאט והמדידה שגויה)
+    sb.classList.add('nav-measure');
+    sb.classList.remove('dense-1', 'dense-2', 'dense-3');
+    for (var k = 1; k <= 3 && nav.scrollHeight > nav.clientHeight + 1; k++) sb.classList.add('dense-' + k);
+    void nav.offsetHeight; sb.classList.remove('nav-measure');
+  }
+  var tm; function later() { clearTimeout(tm); tm = setTimeout(fit, 60); }
+  fit(); window.addEventListener('resize', later); window.addEventListener('load', fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  if (window.MutationObserver) new MutationObserver(later).observe(nav, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+})();
+document.addEventListener('DOMContentLoaded', function () {   // סרגל פעולות צף לרשימות עם סימון מרובה
+  // נשלף מחדש בכל בדיקה - חלקים בכרטיס הלקוח נטענים ברקע אחרי טעינת העמוד
+  function update() {
+    document.querySelectorAll('[data-bulkbar]').forEach(function (bar) {
+      var sel = bar.getAttribute('data-bulkbar'), n = document.querySelectorAll(sel + ':checked').length, on = n > 0;
+      if (on && !bar._ph) {
+        // שומר מקום ברשימה כדי שהתוכן לא יקפוץ כשהסרגל יוצא למטה
+        var ph = document.createElement('div'); ph.style.height = bar.offsetHeight + 'px'; ph.className = 'bulk-ph';
+        bar.parentNode.insertBefore(ph, bar); bar._ph = ph;
+        var c = document.createElement('span'); c.className = 'bulk-count';
+        c.innerHTML = '<button type="button" title="ביטול הסימון">✕</button><b></b>';
+        c.querySelector('button').onclick = function () {
+          document.querySelectorAll(sel + ':checked').forEach(function (x) { x.checked = false; x.dispatchEvent(new Event('change', {bubbles: true})); });
+          document.querySelectorAll('#checkAll,#select-all,#selectAllRec,#selectAllOcr').forEach(function (x) { x.checked = false; });
+          update();
+        };
+        bar.insertBefore(c, bar.firstChild); bar._cnt = c;
+        // עובר לגוף העמוד (אזור התוכן "כולא" אלמנטים צפים); שדות שהיו בתוך טופס נשארים משויכים אליו
+        var f = bar.closest('form');
+        if (f) {
+          if (!f.id) f.id = 'bulkf' + Math.random().toString(36).slice(2, 8);
+          bar.querySelectorAll('button,input,select,textarea').forEach(function (el) {
+            if (!el.hasAttribute('form') && el.closest('form') === f) { el.setAttribute('form', f.id); el._bulkForm = 1; }
+          });
+        }
+        document.body.appendChild(bar);
+        bar.classList.add('bulk-floating');
+      } else if (!on && bar._ph) {
+        bar._ph.parentNode.insertBefore(bar, bar._ph);
+        bar.querySelectorAll('[form]').forEach(function (el) { if (el._bulkForm) { el.removeAttribute('form'); el._bulkForm = 0; } });
+        bar._ph.remove(); bar._ph = null; bar._cnt.remove(); bar._cnt = null;
+        bar.classList.remove('bulk-floating');
+      }
+      if (bar._cnt) bar._cnt.querySelector('b').textContent = 'נבחרו ' + n;
+    });
+  }
+  // גם "בחר הכל" שמסמן בקוד (בלי אירוע change) נתפס - בודקים אחרי כל לחיצה
+  document.addEventListener('change', function () { setTimeout(update, 0); }, true);
+  document.addEventListener('click', function () { setTimeout(update, 0); }, true);
+  update();
+});
 document.querySelectorAll('.pl-copy').forEach(function (b) {
   b.addEventListener('click', function () {
-    var url = location.origin + b.dataset.path, done = function () { var t = b.textContent; b.textContent = 'הועתק ✓'; setTimeout(function () { b.textContent = t; }, 1500); };
+    var url = location.origin + b.dataset.path, done = function () { b.classList.add('ok'); setTimeout(function () { b.classList.remove('ok'); }, 1500); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, fb); else fb();
     function fb() { var x = document.createElement('textarea'); x.value = url; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); done(); } catch (e) {} x.remove(); }
   });
