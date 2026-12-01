@@ -995,6 +995,7 @@ def customer_detail(id):
         recordings_total=recordings_total, transactions_total=transactions_total,
         msg_attachments={} if lite else _attachments_for('customer_message_id', [m.id for t in threads for m in t.messages]),
         all_institutions=Institution.query.order_by(Institution.name).all(),
+        ad_info=_ad_info(customer),
         **_mail_and_tasks_for(customer))
 
 
@@ -4713,3 +4714,160 @@ def admin_task_cancel(tid):
     from services import admin_tasks as AT
     flash('המשימה נמחקה' if AT.cancel(tid) else 'המשימה לא נמצאה')
     return redirect(_tasks_back())
+
+
+# ───────────────────────── ניתוח פרסומות ─────────────────────────
+
+def _ad_info(customer):
+    """מקור הלקוח (פרסום) לכרטיס הלקוח: שם, משוער/ידני, ורשימת הפרסומים לבחירה."""
+    if customer.institution_id:
+        return None
+    try:
+        from models import AdCampaign
+        from services import ads_analytics as AA
+        camps = AdCampaign.query.order_by(AdCampaign.start_date.desc()).all()
+        key, name, manual = AA.customer_source(customer, {c.id: c for c in camps}, camps)
+        return {'key': key, 'name': name, 'manual': manual, 'campaigns': camps}
+    except Exception as e:
+        db.session.rollback()
+        logging.getLogger(__name__).warning(f'ad info: {e}')
+        return None
+
+
+def _parse_day(v):
+    try:
+        return datetime.strptime((v or '').strip(), '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+@admin_bp.route('/ads')
+@login_required
+def ads():
+    from services import ads_analytics as AA
+    data = AA.build(_parse_day(request.args.get('from')), _parse_day(request.args.get('to')),
+                    (request.args.get('kind') or '').strip() or None)
+    for c in data['customers']:
+        c.pop('dt', None)
+    return render_template('admin/ads.html', data=data, kinds=AA.KINDS, ORGANIC=AA.ORGANIC)
+
+
+def _campaign_from_form(c):
+    c.name = (request.form.get('name') or '').strip()[:200] or 'פרסום'
+    c.kind = (request.form.get('kind') or '').strip()[:40] or None
+    c.start_date = _parse_day(request.form.get('start_date')) or c.start_date or datetime.utcnow().date()
+    try:
+        c.days = max(1, min(365, int(request.form.get('days') or 14)))
+    except ValueError:
+        c.days = 14
+    try:
+        cost = (request.form.get('cost') or '').replace(',', '').replace('₪', '').strip()
+        c.cost = round(float(cost), 2) if cost else None
+    except ValueError:
+        c.cost = None
+    c.notes = (request.form.get('notes') or '').strip() or None
+
+
+@admin_bp.route('/ads/campaigns', methods=['POST'])
+@login_required
+def ads_campaign_add():
+    from models import AdCampaign
+    c = AdCampaign()
+    _campaign_from_form(c)
+    db.session.add(c)
+    db.session.commit()
+    flash(f'הפרסום "{c.name}" נוסף - הלקוחות שהצטרפו בחלון שלו שויכו אליו (משוער)')
+    return redirect(request.form.get('next') or url_for('admin.ads'))
+
+
+@admin_bp.route('/ads/campaigns/<int:cid>', methods=['POST'])
+@login_required
+def ads_campaign_edit(cid):
+    from models import AdCampaign
+    c = AdCampaign.query.get_or_404(cid)
+    _campaign_from_form(c)
+    db.session.commit()
+    flash(f'הפרסום "{c.name}" עודכן')
+    return redirect(request.form.get('next') or url_for('admin.ads'))
+
+
+@admin_bp.route('/ads/campaigns/<int:cid>/delete', methods=['POST'])
+@login_required
+def ads_campaign_delete(cid):
+    from models import AdCampaign
+    c = AdCampaign.query.get_or_404(cid)
+    # לקוחות ששויכו אליו ידנית - חוזרים לשיוך המשוער
+    Customer.query.filter_by(ad_campaign_id=cid).update({'ad_campaign_id': None, 'ad_manual': False})
+    name = c.name
+    db.session.delete(c)
+    db.session.commit()
+    flash(f'הפרסום "{name}" נמחק')
+    return redirect(request.form.get('next') or url_for('admin.ads'))
+
+
+@admin_bp.route('/customers/<int:id>/ad-source', methods=['POST'])
+@login_required
+def customer_ad_source(id):
+    from models import AdCampaign
+    customer = Customer.query.get_or_404(id)
+    v = (request.form.get('source') or 'auto').strip()
+    if v == 'auto':
+        customer.ad_manual, customer.ad_campaign_id = False, None
+    elif v == 'organic':
+        customer.ad_manual, customer.ad_campaign_id = True, None
+    else:
+        try:
+            camp = AdCampaign.query.get(int(v))
+        except ValueError:
+            camp = None
+        if camp:
+            customer.ad_manual, customer.ad_campaign_id = True, camp.id
+    db.session.commit()
+    flash('מקור הלקוח עודכן')
+    return redirect(url_for('admin.customer_detail', id=id))
+
+
+@admin_bp.route('/ads/export')
+@login_required
+def ads_export():
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from services import ads_analytics as AA
+    data = AA.build(_parse_day(request.args.get('from')), _parse_day(request.args.get('to')),
+                    (request.args.get('kind') or '').strip() or None)
+    src = (request.args.get('source') or '').strip()
+    rows = [c for c in data['customers'] if not src or str(c['source']) == src]
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'לקוחות לפי מקור'
+    ws.sheet_view.rightToLeft = True
+    head = ['מזהה', 'טלפון', 'שם', 'תאריך הצטרפות', 'יום', 'שעה', 'מקור', 'סוג פרסום', 'שיוך',
+            'הקלטות', 'מספר טעינות', 'שולם סה"כ ₪', 'שולם ב-30 יום ₪', 'שולם ב-90 יום ₪', 'טעינה ראשונה']
+    ws.append(head)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill(start_color='F97316', end_color='F97316', fill_type='solid')
+        cell.alignment = Alignment(horizontal='center')
+    for c in rows:
+        ws.append([c['id'], c['phone'], c['name'], c['dt'].strftime('%d/%m/%Y'), AA.WEEKDAYS[c['weekday']],
+                   c['dt'].strftime('%H:%M'), c['source_name'], c['kind'], 'ידני' if c['manual'] else 'משוער',
+                   c['recs'], c['pay_count'], c['paid_total'], c['rev30'], c['rev90'], c['first_pay']])
+    ws2 = wb.create_sheet('השוואת פרסומים')
+    ws2.sheet_view.rightToLeft = True
+    ws2.append(['פרסום', 'סוג', 'התחלה', 'ימים', 'עלות ₪', 'לקוחות', 'מעל הבסיס', 'משלמים', '% משלמים',
+                'הכנסה 30 ₪', 'הכנסה 60 ₪', 'הכנסה 90 ₪', 'עלות ללקוח ₪', 'עלות למשלם ₪', 'החזר השקעה % (90 יום)'])
+    for cell in ws2[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill(start_color='F97316', end_color='F97316', fill_type='solid')
+    for g in data['comparison']:
+        ws2.append([g['name'], g['kind'], g['start'], g['days'], g['cost'], g['customers'], g['extra'], g['paying'],
+                    g['paying_pct'], g['rev30'], g['rev60'], g['rev90'], g['cpc'], g['cpp'], g['roi']])
+    for w in (ws, ws2):
+        for col in w.columns:
+            w.column_dimensions[col[0].column_letter].width = max(12, min(40, max(len(str(x.value or '')) for x in col) + 2))
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name=f'ads_{data["from"]}_{data["to"]}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+

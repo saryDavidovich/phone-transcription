@@ -1055,7 +1055,7 @@ if (!window.__rowPrefetchHooked) {
     });
   }
   function fit() {
-    document.querySelectorAll('.content table').forEach(function (t) {
+    document.querySelectorAll('.content table:not(.no-fit)').forEach(function (t) {   // no-fit = טבלה עם גלילה משלה
       if (!label(t)) return;
       markLong(t);
       t.classList.remove('as-cards', 'tight');

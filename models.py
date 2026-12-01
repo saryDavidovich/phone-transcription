@@ -57,6 +57,10 @@ class Customer(db.Model):
     # ספציפי - משמש להעלאת כתבי-יד כלליים של המוסד (לא קשורים לתלמיד בודד),
     # דרך אותם מסכים/routes בדיוק של תלמיד רגיל (student_detail וכו').
     is_institution_self = db.Column(db.Boolean, nullable=True, default=False)
+    # ניתוח פרסומות: שיוך ידני של הלקוח לפרסום (ad_manual=True). בלי שיוך ידני - משוער לפי תאריך ההצטרפות.
+    # ad_manual=True ו-ad_campaign_id ריק = "ללא פרסום" (ידני)
+    ad_campaign_id = db.Column(db.Integer, nullable=True, index=True)
+    ad_manual = db.Column(db.Boolean, nullable=True, default=False)
 
     # כניסה לאזור הלקוח (routes/customer_portal.py) דרך Flask-Login - בלי UserMixin, שמשנה את
     # השוואת האובייקטים (==) לפי מזהה ועלול לשבור קוד קיים שמשווה לקוחות
@@ -1132,4 +1136,17 @@ class TranscribeCompare(db.Model):
     analysis_status = db.Column(db.String(20), nullable=True)  # running / done / error
     alef_status = db.Column(db.String(20), nullable=True)      # running / done / error - הרצה אוטומטית באלף בוט
     error = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class AdCampaign(db.Model):
+    """פרסום שהמנהל הזין (מודעה, עלון, קמפיין) - לשיוך משוער של לקוחות חדשים לפי תאריך."""
+    __tablename__ = 'ad_campaigns'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    kind = db.Column(db.String(40), nullable=True)          # סוג: עיתון, מודעות רחוב, וואטסאפ...
+    start_date = db.Column(db.Date, nullable=False, index=True)
+    days = db.Column(db.Integer, nullable=False, default=14)  # כמה ימים הפרסום משפיע
+    cost = db.Column(db.Float, nullable=True)
+    notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
