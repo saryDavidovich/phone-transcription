@@ -2981,6 +2981,7 @@ def transcribe_compare():
         opts = {'model': request.form.get('model') if request.form.get('model') in ('flash', 'think', 'flash36', 'pro') else 'flash',
                 'slow': request.form.get('slow') == '1', 'clean': request.form.get('clean') == '1',
                 'brief': request.form.get('brief') == '1', 'alef': request.form.get('run_alef') == '1',
+                'stamps': request.form.get('stamps') == '1',
                 'auto_analyze': request.form.get('auto_analyze') == '1'}
         job = TranscribeCompare(name=name, rec_url=rec_url, language=language, route=route, status='running',
                                 options=opts, recording_id=rec_id, alef_text=_alef_text_from_request())

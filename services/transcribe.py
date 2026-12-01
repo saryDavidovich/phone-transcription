@@ -1183,9 +1183,15 @@ def _gemini_from_url(url, language='he', output_language='he'):
             engine = 'v2'             # המודל הייעודי לא מתרגם מאנגלית
         log.info(f"Transcription engine: {engine}")
         v3_state = None
+        stamps_tok = None
         if engine == 'v3':
             from services import transcribe_v3 as TV3
             v3_state = TV3.State()
+            try:
+                if TV3.options().get('stamps'):      # מראי מקום (ניסוי): זמן בהקלטה המקורית לאורך כל התמלול
+                    stamps_tok = TV2.stamps_on.set(True)
+            except Exception:
+                pass
             try:
                 # שלב 0: האזנה להקלטה כולה ותדריך (נושא, הברה, שמות, מקורות) - לפני הקטעים
                 TV3.prepare(client, gtypes, prepared[0] if prepared else src[0], language, v3_state)
@@ -1251,6 +1257,13 @@ def _gemini_from_url(url, language='he', output_language='he'):
                                                                 output_language, prev_tail, chunk_num, n_chunks, seconds,
                                                                 extra_rules=_tr())
                     chunk_transcript = clean_model_transcript(chunk_transcript or '', output_language)
+                    if stamps_tok is not None and chunk_transcript:
+                        # הזמנים יחסיים לקובץ שנשלח (רק הדיבור / חלק של 5 דקות) - מתרגמים לזמן בהקלטה של הלקוח
+                        if vad_seconds:
+                            _fn = TV2.vad_time_mapper(_p[i], VAD.JOIN_SILENCE_S)
+                        else:
+                            _fn = (lambda _o: (lambda t: _o + t))(i * CHUNK_SECONDS)
+                        chunk_transcript = TV2.map_stamps(chunk_transcript, _fn)
                     log.info(f"Chunk {chunk_num} done, {len(chunk_transcript)} chars")
                     break
                 except Exception as ge:
@@ -1261,10 +1274,19 @@ def _gemini_from_url(url, language='he', output_language='he'):
                         log.error(f"Chunk {chunk_num} failed after 5 attempts, skipping")
             if chunk_transcript:
                 transcript_parts.append(chunk_transcript)
-                prev_tail = chunk_transcript[-300:]
+                prev_tail = TV2.STAMP_RE.sub('', chunk_transcript)[-300:]
             _report_progress(10 + 80 * chunk_num / max(1, n_chunks))
 
         transcript = '\n\n'.join(transcript_parts) if transcript_parts else None
+        if transcript and TV2.STAMP_RE.search(transcript):
+            transcript, _st = TV2.finalize_stamps(transcript)
+            try:
+                from services.transcribe_v3 import _report as _rep_var
+                _rep = _rep_var.get()
+                if isinstance(_rep, list) and _st:
+                    _rep.append({'stamps': _st})
+            except Exception:
+                pass
         if transcript:
             log.info(f"All chunks merged, total {len(transcript)} chars")
 
@@ -1298,6 +1320,13 @@ def _gemini_from_url(url, language='he', output_language='he'):
         log.error(f"Gemini error: {e}")
         return None, 0, False
     finally:
+        _stok = locals().get('stamps_tok')
+        if _stok is not None:
+            try:
+                from services import transcribe_v2 as _TV2
+                _TV2.stamps_on.reset(_stok)
+            except Exception:
+                pass
         from services import audio_prep as _ap
         _ap.cleanup(*_cleanup_items)
 

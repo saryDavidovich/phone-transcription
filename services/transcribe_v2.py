@@ -289,6 +289,126 @@ MAX_CHARS_PER_SEC = 28.0           # דיבור מהיר מאוד בעברית ~
 RESPLIT_SECONDS = 60
 resplit_used = contextvars.ContextVar('transcribe_v2_resplit', default=False)
 
+# ───────── מראי מקום (ניסוי): המודל מחזיר את התמלול בקטעים עם זמן התחלה לכל קטע ─────────
+# בתוך התהליך הזמן נשמר כסימן ⟦שניות⟧ (שלא נמחק בניקויים), ובסוף מוחלף ל-[דד:שש] לפי הזמן בקובץ המקורי.
+stamps_on = contextvars.ContextVar('transcribe_v2_stamps', default=False)
+STAMP_RE = re.compile(r'⟦(\d+(?:\.\d+)?)⟧ ?')
+STAMP_EVERY = 20       # שניות - לפחות סימן אחד כל כך הרבה זמן
+STAMPS_NOTE = (
+    '\n\nTIME ANCHORS (required): return the transcript as consecutive "segments" that cover the audio from start '
+    f'to end, in order. Each segment is at most {STAMP_EVERY} seconds of speech (shorter at a sentence end is fine). '
+    'For each segment give "start" = the exact time in the FIRST attached audio file where its first word is '
+    'heard, as M:SS (seconds from the beginning of THIS file, starting at 0:00), and "text" = exactly the words '
+    'spoken in that span. Set "new_paragraph": true when a new paragraph should begin. Listen for the times - '
+    'do not estimate them from the text length. A segment must contain only words that are actually heard at '
+    'that time; if nothing is said, there is no segment.')
+STAMPS_SCHEMA = {'type': 'OBJECT', 'properties': {'segments': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
+    'start': {'type': 'STRING'}, 'text': {'type': 'STRING'}, 'new_paragraph': {'type': 'BOOLEAN'}},
+    'required': ['start', 'text']}}}, 'required': ['segments']}
+
+
+def _mmss(v):
+    """'1:23' / '01:02:03' / '83' / '83.5' -> שניות (או None)."""
+    v = str(v or '').strip().replace(',', '.')
+    try:
+        parts = [float(x) for x in v.split(':')]
+    except ValueError:
+        return None
+    sec = 0.0
+    for x in parts:
+        sec = sec * 60 + x
+    return sec
+
+
+def parse_stamped(raw, seconds=None):
+    """תשובת JSON עם segments -> טקסט עם סימני ⟦שניות⟧ (זמן יחסי לקובץ שנשלח)."""
+    import json
+    raw = (raw or '').strip()
+    raw = re.sub(r'^```(?:json)?\s*|\s*```$', '', raw)
+    try:
+        segs = json.loads(raw).get('segments') or []
+    except Exception:
+        return parse_json_transcript(raw)
+    out, last = '', 0.0
+    for sg in segs:
+        txt = re.sub(r'\s+', ' ', str(sg.get('text') or '')).strip()
+        if not txt:
+            continue
+        t = _mmss(sg.get('start'))
+        t = last if t is None else max(0.0, t)
+        if seconds:
+            t = min(t, float(seconds))
+        last = t
+        mark = f'⟦{round(t, 1)}⟧ '
+        if out and sg.get('new_paragraph'):
+            out += '\n\n'
+        elif out:
+            out += ' '
+        out += mark + txt
+    return out
+
+
+def shift_stamps(text, offset):
+    if not offset:
+        return text
+    return STAMP_RE.sub(lambda m: f'⟦{round(float(m.group(1)) + offset, 1)}⟧ ', text or '')
+
+
+def map_stamps(text, fn):
+    return STAMP_RE.sub(lambda m: f'⟦{round(fn(float(m.group(1))), 1)}⟧ ', text or '')
+
+
+def vad_time_mapper(chunk_segments, join_silence):
+    """זמן בקובץ המקוצר שנשלח (קטעי דיבור מחוברים עם join_silence שקט ביניהם) -> זמן בקובץ המקורי."""
+    def fn(t):
+        pos = 0.0
+        for j, (s0, e0) in enumerate(chunk_segments):
+            if j:
+                if t < pos + join_silence:          # נפל על השקט שהוכנס - תחילת הקטע הבא
+                    return s0
+                pos += join_silence
+            if t <= pos + (e0 - s0):
+                return s0 + (t - pos)
+            pos += e0 - s0
+        return chunk_segments[-1][1] if chunk_segments else t
+    return fn
+
+
+def fmt_time(sec):
+    sec = int(round(sec))
+    h, m, s_ = sec // 3600, (sec % 3600) // 60, sec % 60
+    return f'{h}:{m:02d}:{s_:02d}' if h else f'{m:02d}:{s_:02d}'
+
+
+def finalize_stamps(text):
+    """⟦שניות⟧ -> [דד:שש]. בודק כל מרווח בין שני סימנים: זמן שחוזר אחורה, או יותר טקסט ממה שאפשר להגיד
+    באותו זמן - הסימן מקבל ⚠ (חשד שהמודל לא נצמד להקלטה). מחזיר (טקסט, סטטיסטיקה)."""
+    marks = list(STAMP_RE.finditer(text or ''))
+    if not marks:
+        return text, None
+    flags = [''] * len(marks)
+    back = dense = 0
+    for i, m in enumerate(marks):
+        t = float(m.group(1))
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        chars = len(re.sub(r'\s+', ' ', text[m.end():end]).strip())
+        if i + 1 < len(marks):
+            nt = float(marks[i + 1].group(1))
+            if nt < t - 1:
+                flags[i + 1] = ' ⚠'
+                back += 1
+            elif chars > max(60, (nt - t) * MAX_CHARS_PER_SEC):
+                flags[i] = flags[i] or ' ⚠'
+                dense += 1
+    out, last = [], 0
+    for i, m in enumerate(marks):
+        out.append(text[last:m.start()])
+        out.append(f'[{fmt_time(float(m.group(1)))}{flags[i]}] ')
+        last = m.end()
+    out.append(text[last:])
+    return ''.join(out), {'count': len(marks), 'backward': back, 'dense': dense,
+                          'last': fmt_time(float(marks[-1].group(1)))}
+
 
 def looks_cut(text, seconds):
     return bool(seconds and seconds >= 90 and len((text or '').strip()) < seconds * MIN_CHARS_PER_SEC)
@@ -324,15 +444,16 @@ def transcribe_chunk(client, gtypes, chunk_bytes, mime_type, language, output_la
     resplit_used.set(False)
     text = _transcribe_once(client, gtypes, chunk_bytes, mime_type, language, output_language, prev_tail,
                             chunk_num, n_chunks, seconds, model, extra_rules, context, extra_audio, thinking)
-    too_long = bool(seconds and text and len(text) > max(600, seconds * MAX_CHARS_PER_SEC))
-    if not (looks_cut(text, seconds) or too_long) or mime_type not in ('audio/wav', 'audio/x-wav'):
+    plain = STAMP_RE.sub('', text or '')              # בלי סימני הזמן (ניסוי מראי מקום)
+    too_long = bool(seconds and plain and len(plain) > max(600, seconds * MAX_CHARS_PER_SEC))
+    if not (looks_cut(plain, seconds) or too_long) or mime_type not in ('audio/wav', 'audio/x-wav'):
         return text
     pieces = wav_pieces(chunk_bytes, RESPLIT_SECONDS)
     if len(pieces) < 2:
         return text
     log.warning(f'transcribe_v2: chunk {chunk_num} {"too long" if too_long else "looks cut"} ({len(text or "")} chars / {seconds}s) - '
                 f're-transcribing in {len(pieces)} pieces of {RESPLIT_SECONDS}s')
-    parts, tail = [], prev_tail
+    parts, tail, offset = [], prev_tail, 0.0
     for i, (pb, psec) in enumerate(pieces):
         try:
             t = _transcribe_once(client, gtypes, pb, 'audio/wav', language, output_language, tail,
@@ -341,8 +462,9 @@ def transcribe_chunk(client, gtypes, chunk_bytes, mime_type, language, output_la
             log.warning(f'transcribe_v2: chunk {chunk_num} piece {i + 1} failed: {e}')
             t = None
         if t:
-            parts.append(t.strip())
-            tail = t[-300:]
+            parts.append(shift_stamps(t.strip(), offset))   # הזמנים בחתיכה - יחסית לתחילת החלק כולו
+            tail = STAMP_RE.sub('', t)[-300:]
+        offset += psec
     joined = '\n\n'.join(parts)
     if too_long:
         # "הזיה": נשאר הקצר מבין השניים (מה שבאמת נשמע בחתיכות הקטנות)
@@ -370,6 +492,9 @@ def _transcribe_once(client, gtypes, chunk_bytes, mime_type, language, output_la
         prompt = user_prompt(prev_tail, chunk_num, n_chunks, context)
         if extra_audio:
             prompt += SLOW_COPY_NOTE
+        stamped = stamps_on.get()
+        if stamped:
+            prompt += STAMPS_NOTE + (f' This file is about {int(seconds)} seconds long.' if seconds else '')
         if attempt:
             prompt += ('\n\nIMPORTANT: your previous answer broke the rules (' + ', '.join(best_issues) +
                        '). Output ONLY the spoken words of this segment, once, in the required language, '
@@ -381,16 +506,16 @@ def _transcribe_once(client, gtypes, chunk_bytes, mime_type, language, output_la
             config=gtypes.GenerateContentConfig(
                 system_instruction=sysi,
                 response_mime_type='application/json',
-                response_schema={'type': 'OBJECT', 'properties': {'transcript': {'type': 'STRING'}},
-                                 'required': ['transcript']},
+                response_schema=STAMPS_SCHEMA if stamped else
+                {'type': 'OBJECT', 'properties': {'transcript': {'type': 'STRING'}}, 'required': ['transcript']},
                 # מודלי Pro לא עובדים בלי "חשיבה" - שם חשיבה נמוכה; Flash - בלי חשיבה בכלל
                 thinking_config=(gtypes.ThinkingConfig(thinking_level=thinking) if thinking
                                  else gtypes.ThinkingConfig(thinking_level='low') if '-pro' in model
                                  else gtypes.ThinkingConfig(thinking_budget=0)),
             ),
         )
-        text = parse_json_transcript(resp.text or '')
-        issues = problems(text, language, output_language, seconds)
+        text = parse_stamped(resp.text or '', seconds) if stamped else parse_json_transcript(resp.text or '')
+        issues = problems(STAMP_RE.sub('', text or ''), language, output_language, seconds)
         score = len(issues)
         if best is None or score < best_score:
             best, best_score, best_issues = text, score, issues

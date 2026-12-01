@@ -53,15 +53,17 @@ SLOW_TEMPO = 0.8
 def options():
     """אפשרויות v3 לקטעים התורניים: model (flash/pro), slow (עותק איטי נוסף), clean (ניקוי שמע).
     ברירת מחדל - מההגדרות; כלי ההשוואה דורס עם options_override."""
-    o = {'model': 'flash', 'slow': False, 'clean': False, 'brief': True}
+    o = {'model': 'flash', 'slow': False, 'clean': False, 'brief': True, 'stamps': False}
     try:
         from models import Settings
         rows = {r.key: r.value for r in Settings.query.filter(Settings.key.in_(
-            ['transcribe_v3_model', 'transcribe_v3_slow', 'transcribe_v3_clean', 'transcribe_v3_brief'])).all()}
+            ['transcribe_v3_model', 'transcribe_v3_slow', 'transcribe_v3_clean', 'transcribe_v3_brief',
+             'transcribe_v3_stamps'])).all()}
         o['model'] = rows.get('transcribe_v3_model') if rows.get('transcribe_v3_model') in MODELS else 'flash'
         o['slow'] = rows.get('transcribe_v3_slow') == '1'
         o['clean'] = rows.get('transcribe_v3_clean') == '1'
         o['brief'] = rows.get('transcribe_v3_brief', '1') != '0'
+        o['stamps'] = rows.get('transcribe_v3_stamps') == '1'      # מראי מקום (ניסוי) - כבוי
     except Exception:
         pass
     ov = options_override.get()
@@ -536,7 +538,8 @@ Do NOT change anything else: not the speaker's own explanations, not the order, 
 and do not add parts of the source that the speaker did not say. If nothing needs fixing, return the transcript unchanged.
 The sources are printed in defective spelling (כתיב חסר, e.g. חיב, עני); keep the transcript's FULL spelling
 (כתיב מלא, e.g. חייב) - change a word only when it is a different word, never just to add or drop י / ו.
-Keep the paragraph breaks exactly as they are. Return JSON {"transcript": "..."} only."""
+Keep the paragraph breaks exactly as they are. Time markers like ⟦12.5⟧ must stay exactly where they are, unchanged.
+Return JSON {"transcript": "..."} only."""
 
 
 def fix_quotes(client, gtypes, transcript, sources):
@@ -561,6 +564,8 @@ def fix_quotes(client, gtypes, transcript, sources):
         return transcript, False
     if TV2.latin_ratio(fixed) > TV2.latin_ratio(transcript) + 0.02 or TV2._META_RE.search(fixed):
         return transcript, False
+    if TV2.STAMP_RE.findall(fixed) != TV2.STAMP_RE.findall(transcript):
+        return transcript, False                 # סימני הזמן זזו / נמחקו - לא לוקחים את התיקון
     fixed = '\n'.join(keep_full_spelling(o, f) for o, f in zip(transcript.split('\n'), fixed.split('\n'))) \
         if transcript.count('\n') == fixed.count('\n') else fixed
     return fixed, fixed != transcript
@@ -631,8 +636,9 @@ def transcribe_chunk(client, gtypes, chunk_bytes, mime_type, language, output_la
             text = TV2.transcribe_chunk(client, gtypes, audio, amime, language, output_language, prev_tail,
                                         chunk_num, n_chunks, seconds, extra_rules=rules, context=ctx)
         if text and output_language in ('he', 'original') and language in ('he', 'yi'):
-            refs = find_refs(client, gtypes, text)
-            found = relevant_sources(text, [s for s in (fetch_source(r) for r in refs) if s])
+            plain = TV2.STAMP_RE.sub('', text)
+            refs = find_refs(client, gtypes, plain)
+            found = relevant_sources(plain, [s for s in (fetch_source(r) for r in refs) if s])
             info['refs'] = [n for n, _ in found]
             if found:
                 state.add(found)
@@ -707,6 +713,11 @@ def analyze(client, gtypes, audio_path, texts, briefing=None):
                     uploaded = client.files.get(name=uploaded.name)
                 parts.append(uploaded)
         body = ANALYZE_PROMPT + ('' if small else '\n(NO AUDIO AVAILABLE - judge by Hebrew/Torah knowledge only.)')
+        if small and re.search(r'\[\d{1,2}:\d{2}', texts.get('v3', '')):
+            body += ('\n\nTIME MARKERS: the v3 transcript has markers like [12:34] = where that text starts in the attached '
+                     'recording (⚠ = flagged as suspicious by our checks). Spot-check about 6 markers spread over the '
+                     'recording: is the text after the marker really what is heard at that time (within ~3 seconds)? '
+                     'Add to the verdict one sentence: how many of the checked markers were accurate, and where not.')
         if briefing:
             body += '\n\nBRIEFING OF THE RECORDING:\n' + json.dumps(briefing, ensure_ascii=False)[:4000]
         for k, v in texts.items():

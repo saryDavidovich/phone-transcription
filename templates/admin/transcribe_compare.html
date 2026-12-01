@@ -14,6 +14,9 @@
 .cmp-opts label{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px;font-weight:600}
 .cmp-player{position:sticky;top:0;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .cmp-player audio{flex:1;min-width:260px;height:38px}
+.cmp-text .stamp{display:inline-block;font-size:11px;font-weight:700;color:#4f6ef7;background:rgba(79,110,247,.12);border-radius:6px;padding:0 5px;margin-inline-end:3px;text-decoration:none;direction:ltr;unicode-bidi:isolate}
+.cmp-text .stamp.warn{color:#b45309;background:rgba(245,158,11,.18)}
+.cmp-text .stamp.on{background:#4f6ef7;color:#fff}
 .brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;font-size:13.5px;line-height:1.7}
 .brief h4{margin:0 0 2px;font-size:12px;color:var(--text2);font-weight:700}
 .brief .wide{grid-column:1/-1}
@@ -38,6 +41,7 @@
       <label title="המודל מאזין קודם להקלטה כולה ומכין תדריך, ואז מתמלל כל קטע עם התדריך"><input type="checkbox" name="brief" value="1" checked> האזנה מקדימה ותדריך</label>
       <label title="נשלח גם עותק מואט ל-80% של אותו קטע"><input type="checkbox" name="slow" value="1"> עותק מואט</label>
       <label title="סינון זמזום ורעש ואיזון עוצמה"><input type="checkbox" name="clean" value="1"> ניקוי רעשים</label>
+      <label title="ניסוי: v3 מחזיר זמן בהקלטה המקורית לכל קטע של עד 20 שניות - חייב להיצמד למה שנשמע. לחיצה על זמן מנגנת מאותו מקום; ⚠ = חשד שהמודל לא נצמד להקלטה"><input type="checkbox" name="stamps" value="1"> מראי מקום (זמנים)</label>
       <label title="שולח את אותה הקלטה לאלף בוט דרך ה-API (מסלול רגיל, נגבה מהקרדיטים שלך שם)"><input type="checkbox" name="run_alef" value="1" checked> להריץ גם באלף בוט</label>
       <label title="בסוף - האזנה להקלטה והשוואה: מה נאמר, מי צדק, מה לשפר"><input type="checkbox" name="auto_analyze" value="1" checked> ניתוח אוטומטי בסוף</label>
       <button class="btn btn-primary" type="submit">▶ הרץ השוואה</button>
@@ -93,6 +97,13 @@
   {% else %}{% if o.brief and job.status != 'running' and job.v3_text %}<div style="font-size:12.5px;color:#92400e;margin-bottom:10px">⚠ התדריך לא נוצר (ההאזנה המקדימה נכשלה) - v3 רץ בלעדיו.</div>{% endif %}
   {% endfor %}
 
+  {% for si in rep|selectattr('stamps', 'defined')|list %}{% set st = si.stamps %}
+  <div style="font-size:13px;margin-bottom:8px">⏱ מראי מקום ב-v3: {{ st.count }} זמנים, האחרון ב-{{ st.last }}
+    {% if st.backward or st.dense %}· <span style="color:#b45309;font-weight:600">⚠ {{ st.backward + st.dense }} חשודים</span>
+      <span style="color:var(--text2);font-size:12px">({{ st.backward }} זמן שחוזר אחורה, {{ st.dense }} יותר טקסט ממה שאפשר להגיד בזמן הזה)</span>
+    {% else %}· <span style="color:#16a34a">✔ כולם הגיוניים</span>{% endif %}
+    <span style="color:var(--text2);font-size:12px"> - לחיצה על זמן בתמלול מנגנת מאותו מקום</span></div>
+  {% endfor %}
   {% for vi in rep|selectattr('vad', 'defined')|list %}{% set v = vi.vad %}
   <div style="font-size:13px;margin-bottom:8px">🔊 זיהוי דיבור: {{ v.speech }} שנ׳ דיבור מתוך {{ v.total }} ({{ (100 * v.speech / (v.total or 1))|round|int }}%) · {{ v.chunks }} חלקים · נשלח למודל רק הדיבור</div>
   {% endfor %}
@@ -181,6 +192,7 @@
            'זמן: v2 '+(DATA.v2_seconds||'?')+' שנ׳, v3 '+(DATA.v3_seconds||'?')+' שנ׳',''];
     (DATA.report||[]).forEach(function(r){
       if(r.vad){L.push('זיהוי דיבור: '+r.vad.speech+' שנ׳ דיבור מתוך '+r.vad.total+', '+r.vad.chunks+' חלקים')}
+      else if(r.stamps){L.push('מראי מקום: '+r.stamps.count+' זמנים, חוזרים אחורה '+r.stamps.backward+', צפופים מדי '+r.stamps.dense)}
       else if(r.briefing){L.push('## תדריך');L.push(JSON.stringify(r.briefing,null,1));L.push('מקורות שנמצאו בספריא: '+(r.brief_sources||[]).join(' | '));L.push('')}
       else if(r.chunk){L.push('קטע '+r.chunk+': מסלול='+r.route+(r.by_brief?' (לפי התדריך)':'')+' מודל='+(r.model||'')+(r.slow?' +מואט':'')+(r.fallback?' נפל ל-Flash: '+(r.error||''):'')+' מקורות='+(r.refs||[]).join(' | ')+' תוקן='+(r.fixed?'כן':'לא')+' תווים='+(r.chars||'')+(r.resplit?' (חולק מחדש)':'')+' זמן='+r.seconds)}});
     if(DATA.analysis){L.push('','## ניתוח אוטומטי');L.push(JSON.stringify(DATA.analysis,null,1))}
@@ -188,6 +200,17 @@
     if(DATA.alef)L.push('','## תמלול אלף בוט',cut(DATA.alef,25000));
     L.push('','---','תעבור על כל זה ותחליט: מה הבעיות, איפה כל מנוע יותר נכון, ומה לשפר במנוע שלנו.');
     return L.join('\n')}
+  // מראי מקום: [דד:שש] בתמלול -> לחיצה מנגנת את ההקלטה מאותו רגע
+  var player=document.getElementById('cmpAudio');
+  cols.forEach(function(c){
+    if(!/\[\d{1,2}:\d{2}(?::\d{2})?(?: ⚠)?\]/.test(c.textContent))return;
+    c.innerHTML=c.innerHTML.replace(/\[((?:\d+:)?\d{1,2}:\d{2})( ⚠)?\]/g,function(m,t,w){
+      var p=t.split(':').map(Number),sec=p.reduce(function(a,b){return a*60+b},0);
+      return '<a href="#" class="stamp'+(w?' warn':'')+'" data-t="'+sec+'" title="'+(w?'חשוד - המודל כנראה לא נצמד להקלטה כאן. ':'')+'לחיצה: השמעה מ-'+t+'">'+t+(w?' ⚠':'')+'</a>'});
+    c.addEventListener('click',function(e){var a=e.target.closest('.stamp');if(!a||!player)return;e.preventDefault();
+      try{player.currentTime=+a.dataset.t;player.play()}catch(err){}
+      c.querySelectorAll('.stamp.on').forEach(function(x){x.classList.remove('on')});a.classList.add('on')});
+  });
   document.getElementById('copyAll').onclick=function(){var b=this,t=bundle();
     function done(){b.textContent='✔ הועתק - הדבק בשיחה עם Claude';setTimeout(function(){b.textContent='📋 העתק הכל ל-Claude'},4000)}
     if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,fb)}else fb();
@@ -207,7 +230,7 @@
   <div style="font-weight:700;margin-bottom:8px">השוואות אחרונות</div>
   <table class="cmp-tbl"><tbody>{% for j in jobs %}{% set jo = j.options or {} %}<tr>
     <td><a href="{{ url_for('admin.transcribe_compare_view', job_id=j.id) }}">#{{ j.id }} · {{ j.name }}</a></td>
-    <td style="font-size:12px;color:var(--text2)">{{ MN.get(jo.model, 'Flash') }}{{ ' + תדריך' if jo.brief }}{{ ' + מואט' if jo.slow }}{{ ' + ניקוי' if jo.clean }}</td>
+    <td style="font-size:12px;color:var(--text2)">{{ MN.get(jo.model, 'Flash') }}{{ ' + תדריך' if jo.brief }}{{ ' + מואט' if jo.slow }}{{ ' + ניקוי' if jo.clean }}{{ ' + זמנים' if jo.stamps }}</td>
     <td>{{ {'running':'⏳ רץ','done':'הסתיים','error':'שגיאה'}.get(j.status, j.status) }}</td>
     <td style="color:var(--text2);font-size:12px">{{ j.created_at.strftime('%d/%m %H:%M') if j.created_at }}</td>
     <td style="white-space:nowrap">{% if j.status != 'running' %}<form method="POST" action="{{ url_for('admin.transcribe_compare_email', job_id=j.id) }}" style="margin:0">
