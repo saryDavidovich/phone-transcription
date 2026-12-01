@@ -117,3 +117,71 @@ def wrap_existing(html, phone=None, show_circles=True):
     max-width/margin של העטיפה החיצונית שלו כדי שלא תצר את הכרטיס."""
     inner = re.sub(r'max-width:\s*\d+px;?\s*margin:\s*(?:0 )?auto;?', '', html or '', count=1)
     return wrap(inner, phone=phone, show_circles=show_circles)
+
+
+# --- מייל תמלול: Word בולט, כפתור הקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר ---
+# Gmail במחשב תומך ב-:hover בתוך <style> ב-<head>. תוכנה שלא מבינה את ה-<style> פשוט מציגה את
+# התיבה פתוחה עם כל הטקסט (כמו פעם) - אף לקוח לא נשאר בלי טקסט. בלי תמונות ובלי אימוג'י (נטפרי).
+HOVER_STYLE = ('<style>'
+               '.txbody{display:none}'
+               '.txbox:hover .txbody{display:block !important}'
+               '* .txbox:hover .txbody{display:block !important}'
+               '.txbox:hover .txhint{display:none !important}'
+               '* .txbox:hover .txhint{display:none !important}'
+               '</style>')
+
+
+def document(body_html, style=HOVER_STYLE):
+    """מסמך HTML מלא (ה-<style> חייב להיות ב-<head> כדי ש-Gmail ישאיר אותו)."""
+    return ('<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">' + style +
+            '</head><body style="margin:0;padding:0">' + body_html + '</body></html>')
+
+
+def _word_icon():
+    return ('<div style="width:48px;height:58px;background:#2b579a;border-radius:7px;color:#ffffff;font-weight:bold;'
+            'font-size:26px;line-height:58px;text-align:center;font-family:Arial">W</div>')
+
+
+def _play_icon():
+    return ('<span style="display:inline-block;width:32px;height:32px;border-radius:50%;background:#ffffff;'
+            'vertical-align:middle;margin-left:10px;text-align:center;font-size:0;line-height:32px">'
+            f'<span style="display:inline-block;width:0;height:0;border-top:8px solid transparent;'
+            f'border-bottom:8px solid transparent;border-left:13px solid {BLUE};vertical-align:middle;'
+            'margin-right:3px"></span></span>')
+
+
+def _doc_icon():
+    line = f'display:block;height:2px;background:{INK};margin-bottom:3px'
+    return (f'<span style="display:inline-block;width:20px;height:25px;border:2px solid {INK};border-radius:3px;'
+            'box-sizing:border-box;padding:5px 3px 0;vertical-align:middle;margin-left:10px;background:#ffffff">'
+            f'<span style="{line}"></span><span style="{line}"></span>'
+            f'<span style="display:block;height:2px;background:{INK};width:60%"></span></span>')
+
+
+def attachment_box(filename, what='התמלול המלא מצורף כקובץ Word'):
+    return ('<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin-top:20px;'
+            f'background:#eef4ff;border:2px solid {BLUE};border-radius:16px"><tr>'
+            f'<td style="width:70px;padding:16px 16px 16px 4px;vertical-align:middle">{_word_icon()}</td>'
+            '<td style="padding:16px 6px 16px 16px;vertical-align:middle">'
+            f'<div style="font-size:19px;font-weight:bold;color:{INK}">{escape(what)}</div>'
+            f'<div style="font-size:14px;color:{SOFT};margin-top:4px">{escape(filename or "")}</div>'
+            f'<div style="display:inline-block;margin-top:8px;background:{BLUE};color:#ffffff;font-size:13px;'
+            'font-weight:bold;padding:4px 12px;border-radius:12px">הקובץ נמצא בתחתית המייל &#8595;</div>'
+            '</td></tr></table>')
+
+
+def recording_button(href, label='להאזנה ולהורדת ההקלטה'):
+    return (f'<div style="margin-top:14px"><a href="{escape(href, quote=True)}" style="display:block;background:{BLUE};'
+            'color:#ffffff;text-decoration:none;font-weight:bold;font-size:19px;padding:15px 18px;border-radius:16px;'
+            f'text-align:center">{_play_icon()}{escape(label)}</a></div>')
+
+
+def transcript_box(text):
+    return ('<div class="txbox" style="margin-top:14px;border:2px solid #e0b000;border-radius:16px;background:#fffbe6">'
+            f'<div style="background:{YELLOW};border-radius:13px;padding:15px 18px;text-align:center;font-weight:bold;'
+            f'font-size:19px;color:{INK}">{_doc_icon()}תוכן התמלול</div>'
+            f'<div class="txhint" style="padding:10px 16px;text-align:center;font-size:14px;color:{SOFT}">'
+            'מעבירים את העכבר על התיבה הצהובה והתמלול נפתח</div>'
+            '<div class="txbody" style="padding:4px 18px 18px;line-height:1.85;font-size:16px;text-align:justify;'
+            f'text-justify:inter-word;white-space:pre-wrap;color:{INK}">{escape(text or "")}</div></div>')

@@ -2524,14 +2524,18 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
         from services import email_layout as L
         today = _dt.now(_ZI('Asia/Jerusalem')).strftime('%d/%m/%Y')
         first_name = (customer.name or '').split()[0] if customer is not None and getattr(customer, 'name', None) else ''
+        word_name = f'תמלול_{name}.docx'
+        # מלמעלה: כרטיס ה-Word (לקוחות לא שמו לב שהוא מצורף - הוא בתחתית המייל), כפתור ההקלטה,
+        # ותוכן התמלול בתיבה שנפתחת בריחוף העכבר (services/email_layout.transcript_box)
         card = (L.badge(is_premium)
                 + L.title(f'שלום {_esc(first_name)}, התמלול מוכן' if first_name else 'התמלול מוכן')
                 + L.meta((f'{_esc(source_filename)} · ' if source_filename else '') + f'{today} · משך {duration_str} דקות')
-                + L.text_block(transcript))
+                + L.attachment_box(word_name))
         # הקלטה שהתקבלה במייל - אין קישור להורדה (הלקוח כבר מחזיק את הקובץ)
         if not source_filename and rec_url:
-            card += L.button(rec_url, 'להורדת ההקלטה')
-        html = L.wrap(card, phone=getattr(customer, 'phone', None))
+            card += L.recording_button(rec_url)
+        card += L.transcript_box(transcript)
+        html = L.document(L.wrap(card, phone=getattr(customer, 'phone', None)))
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         message = Mail(
@@ -2542,7 +2546,7 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
         )
         message.attachment = Attachment(
             FileContent(word_b64),
-            FileName(f'תמלול_{name}.docx'),
+            FileName(word_name),
             FileType('application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
             Disposition('attachment')
         )

@@ -338,11 +338,12 @@ def _send_email(to, customer, docx_bytes, text, rec_link=None):
         raise RuntimeError('אין כתובת מייל ללקוח')
     from services import email_layout as L
     card = (L.title(f'שלום {escape((customer.name or "").split()[0])}, התמלול מוכן' if customer.name else 'התמלול מוכן')
-            + L.meta('הקלטה עם עריכה · הקובץ המעוצב מצורף כקובץ Word')
-            + L.text_block(text))
+            + L.meta('הקלטה עם עריכה')
+            + L.attachment_box('תמלול_עם_עריכה.docx', 'התמלול המעוצב מצורף כקובץ Word'))
     if rec_link:
-        card += L.button(rec_link, 'להורדת ההקלטה')
-    html = L.wrap(card, phone=customer.phone)
+        card += L.recording_button(rec_link)
+    card += L.transcript_box(text)
+    html = L.document(L.wrap(card, phone=customer.phone))
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
                to_emails=to, subject='תמלול - הקלטה עם עריכה', html_content=html)
     msg.attachment = Attachment(FileContent(base64.b64encode(docx_bytes).decode()), FileName('תמלול_עם_עריכה.docx'),
