@@ -75,9 +75,23 @@ def get_customer(phone):
         'promo_needs_balance': __import__('services.pricing', fromlist=['x']).promo_settings()['needs_balance'],
         # לשאול לפני ההקלטה אם לממש עכשיו את ההקלטה החינמית (מיועדת לתכנים תורניים)
         'promo_ask': __import__('services.pricing', fromlist=['x']).promo_settings()['ask_first'],
+        # עלות קבועה לשליחת פקס, שאינה כלולה בהקלטה החינמית של המבצע - ה-IVR מודיע עליה ללקוח פקס
+        'promo_fax_fee': _promo_fax_fee(customer, delivery_method),
         # בקשה מהאזור האישי לצרף את המספר הזה לחשבון - ה-IVR מכריז ומבקש הקשה על 1 (services/phone_link.py)
         'phone_link': _phone_link_info(phone),
     })
+
+
+def _promo_fax_fee(customer, delivery_method):
+    if (delivery_method or '') != 'fax' or not _promo_left(customer):
+        return 0
+    try:
+        from services import pricing as P
+        # ללקוח לפי 5 דקות - תוספת הפקס הרגילה; ללקוח לפי 20 דקות - חיוב הפקס במבצע. אותו סכום קבוע
+        return P.fax_surcharge(customer, 60, 'fax') or P.promo_fax_fee(customer, 60, 'fax', 60)
+    except Exception:
+        db.session.rollback()
+        return 0
 
 
 def _phone_link_info(phone):
