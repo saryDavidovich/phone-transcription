@@ -76,6 +76,7 @@
     <span style="font-weight:700">🎧 ההקלטה</span>
     <audio id="cmpAudio" controls preload="none" src="{{ url_for('admin.transcribe_compare_audio', job_id=job.id) }}"></audio>
     <label style="display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="syncScroll" checked> גלילה משותפת</label>
+    <span id="cmpLoad" style="display:none;font-size:12.5px;color:var(--text2)"></span>
   </div>
 
   {% for bi in brief_items %}{% set b = bi.briefing %}
@@ -202,13 +203,48 @@
     return L.join('\n')}
   // מראי מקום: [דד:שש] בתמלול -> לחיצה מנגנת את ההקלטה מאותו רגע
   var player=document.getElementById('cmpAudio');
+  /* ימות לא מאפשרים לקפוץ באמצע קובץ שמנגנים ישר משם (כל קפיצה חוזרת להתחלה). לכן, כמו באזור האישי:
+     בקפיצה הראשונה מושכים את ההקלטה בחתיכות (JSON - עובר נטפרי) לעותק בדפדפן, ומשם קופצים לכל מקום. */
+  var local=false,loading=false,pending=null,restoring=false,note=document.getElementById('cmpLoad');
+  function say(t){if(!note)return;note.style.display=t?'':'none';note.textContent=t||''}
+  function seekTo(t){
+    if(!player)return;
+    if(local){player.currentTime=t;player.play().catch(function(){});return}
+    pending=t;say('⏳ מכין את ההקלטה לקפיצה...');
+    if(!loading){loading=true;loadLocal()}
+  }
+  window.cmpSeek=seekTo;
+  async function loadLocal(){
+    var parts=[],total=1,mime='audio/mpeg';
+    try{
+      for(var n=0;n<total;n++){
+        var r=await fetch('{{ url_for('admin.transcribe_compare_audio_chunk', job_id=job.id, n=0) }}'.replace(/0$/,n),{credentials:'same-origin'});
+        if(!r.ok)throw new Error(r.status);
+        var d=await r.json();total=d.total;mime=d.mime||mime;
+        var bin=atob(d.b64),bytes=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+        parts.push(bytes);
+        if(pending!=null)say('⏳ מכין את ההקלטה לקפיצה... '+Math.round(100*(n+1)/total)+'%');
+      }
+    }catch(e){say('לא הצלחנו להכין את ההקלטה לקפיצה ('+e.message+')');loading=false;return}
+    var t=pending!=null?pending:player.currentTime,rate=player.playbackRate,wasPlaying=!player.paused||pending!=null;
+    restoring=true;
+    player.src=URL.createObjectURL(new Blob(parts,{type:mime}));
+    player.addEventListener('loadedmetadata',function once(){player.removeEventListener('loadedmetadata',once);
+      local=true;restoring=false;player.playbackRate=rate;player.currentTime=t||0;pending=null;say('');
+      if(wasPlaying)player.play().catch(function(){})});
+    player.load();
+  }
+  if(player){
+    // גם קפיצה בפס של הנגן עצמו (לפני שהעותק מוכן) - נזכרת ומבוצעת כשהעותק מוכן
+    player.addEventListener('seeking',function(){if(local||restoring)return;var t=player.currentTime;if(t>1)seekTo(t)});
+  }
   cols.forEach(function(c){
     if(!/\[\d{1,2}:\d{2}(?::\d{2})?(?: ⚠)?\]/.test(c.textContent))return;
     c.innerHTML=c.innerHTML.replace(/\[((?:\d+:)?\d{1,2}:\d{2})( ⚠)?\]/g,function(m,t,w){
       var p=t.split(':').map(Number),sec=p.reduce(function(a,b){return a*60+b},0);
       return '<a href="#" class="stamp'+(w?' warn':'')+'" data-t="'+sec+'" title="'+(w?'חשוד - המודל כנראה לא נצמד להקלטה כאן. ':'')+'לחיצה: השמעה מ-'+t+'">'+t+(w?' ⚠':'')+'</a>'});
     c.addEventListener('click',function(e){var a=e.target.closest('.stamp');if(!a||!player)return;e.preventDefault();
-      try{player.currentTime=+a.dataset.t;player.play()}catch(err){}
+      seekTo(+a.dataset.t);
       c.querySelectorAll('.stamp.on').forEach(function(x){x.classList.remove('on')});a.classList.add('on')});
   });
   document.getElementById('copyAll').onclick=function(){var b=this,t=bundle();

@@ -694,14 +694,19 @@ _cache_locks = {}
 
 
 def _cached_mp3(kind, obj):
-    from services import portal_media as PM
-    import requests
     target = _audio_target(kind, obj)
     if not target:
         return None
+    return cache_mp3(f'{kind}{obj.id}', target)
+
+
+def cache_mp3(key, target=None, local=None):
+    """עותק MP3 זמני אצלנו (לחתיכות הנגן): מכתובת (ימות) או מקובץ מקומי. משמש גם את כלי ההשוואה."""
+    from services import portal_media as PM
+    import requests
     os.makedirs(AUDIO_CACHE, exist_ok=True)
-    tag = hashlib.sha1(target.split('token=')[-1].encode()).hexdigest()[:10]
-    path = os.path.join(AUDIO_CACHE, f'{kind}{obj.id}_{tag}.mp3')
+    tag = hashlib.sha1((target or local or '').split('token=')[-1].encode()).hexdigest()[:10]
+    path = os.path.join(AUDIO_CACHE, f'{key}_{tag}.mp3')
     if os.path.exists(path):
         os.utime(path)
         return path
@@ -721,11 +726,15 @@ def _cached_mp3(kind, obj):
         fd, raw = tempfile.mkstemp(dir=AUDIO_CACHE, suffix='.src')
         os.close(fd)
         try:
-            with requests.get(target, stream=True, timeout=300, headers={'User-Agent': 'Mozilla/5.0'}) as r:
-                r.raise_for_status()
-                with open(raw, 'wb') as fh:
-                    for chunk in r.iter_content(1024 * 1024):
-                        fh.write(chunk)
+            if local:
+                import shutil
+                shutil.copyfile(local, raw)
+            else:
+                with requests.get(target, stream=True, timeout=300, headers={'User-Agent': 'Mozilla/5.0'}) as r:
+                    r.raise_for_status()
+                    with open(raw, 'wb') as fh:
+                        for chunk in r.iter_content(1024 * 1024):
+                            fh.write(chunk)
             with open(raw, 'rb') as fh:
                 head = fh.read(3)
             is_mp3 = head[:3] == b'ID3' or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)
@@ -738,7 +747,7 @@ def _cached_mp3(kind, obj):
                 os.replace(mp3, path)
             return path
         except Exception as e:
-            log.warning(f'portal audio cache {kind}{obj.id} failed: {type(e).__name__}: {e}')
+            log.warning(f'portal audio cache {key} failed: {type(e).__name__}: {e}')
             return None
         finally:
             PM.remove_quietly(raw)

@@ -3176,6 +3176,44 @@ def transcribe_compare_audio(job_id):
     return redirect(url, code=302)
 
 
+@admin_bp.route('/transcribe-compare/<int:job_id>/audio-chunk/<int:n>')
+@login_required
+def transcribe_compare_audio_chunk(job_id, n):
+    """קפיצה בנגן של כלי ההשוואה (מראי מקום): ימות לא מאפשרים לקפוץ באמצע קובץ שמנגנים ישר משם,
+    אז הדפדפן מושך את ההקלטה בחתיכות JSON (עוברות נטפרי) ומנגן מעותק מקומי - כמו באזור האישי."""
+    import base64
+    from models import TranscribeCompare
+    from services import portal_media as PM
+    from routes import institution_portal as IP
+    job = TranscribeCompare.query.get_or_404(job_id)
+    target = local = None
+    if job.recording_id:
+        rec = Recording.query.get(job.recording_id)
+        if rec and '/api/recordings-email/' in (rec.rec_url or ''):
+            ok, _why = _recording_source_available(rec)
+            if ok:
+                from routes.email_inbound import RECORDINGS_EMAIL_DIR
+                local = os.path.join(os.path.abspath(RECORDINGS_EMAIL_DIR), rec.rec_url.rsplit('/', 1)[-1])
+        elif rec:
+            from routes.recording_proxy import _best_yemot_url
+            target = _best_yemot_url(rec)
+    elif job.play_path:
+        target = PM.play_url_for_path(job.play_path)
+    path = IP.cache_mp3(f'cmp{job.id}', target, local) if (target or local) else None
+    if not path:
+        return jsonify({'error': 'השמע לא זמין כרגע'}), 404
+    size = os.path.getsize(path)
+    total = max(1, -(-size // IP.AUDIO_CHUNK))
+    if n < 0 or n >= total:
+        return jsonify({'error': 'אין חתיכה כזו'}), 404
+    with open(path, 'rb') as fh:
+        fh.seek(n * IP.AUDIO_CHUNK)
+        data = fh.read(IP.AUDIO_CHUNK)
+    resp = jsonify({'b64': base64.b64encode(data).decode(), 'n': n, 'total': total, 'mime': 'audio/mpeg'})
+    resp.headers['Cache-Control'] = 'private, max-age=3600'
+    return resp
+
+
 def _run_compare(job_id):
     import time as _t
     from app import app as _app
