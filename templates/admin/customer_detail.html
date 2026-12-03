@@ -1,4 +1,5 @@
 {% extends 'admin/base.html' %}
+{% from 'admin/_task_link.html' import task_btn with context %}
 {% block title %}לקוח {{ customer.phone }}{% endblock %}
 {% block page_title %}לקוח: {{ customer.name or customer.phone }}{% endblock %}
 {% block content %}
@@ -832,7 +833,9 @@ function confirmOcrDelete() {
       <span style="display:block;font-size:12px;color:var(--text2);margin-top:2px;font-weight:400">
         {{ customer.name ~ ' · ' if customer.name }}{{ customer.phone or '' }}{% if customer.email %} · <a href="mailto:{{ customer.email }}" style="color:inherit">{{ customer.email }}</a>{% endif %}</span></span>
     {% set t_pending = t.messages|selectattr('direction', 'equalto', 'in')|rejectattr('is_read')|list %}
-    {% if t_pending %}<span style="display:flex;align-items:center;gap:8px;margin-inline-start:auto;flex-wrap:wrap">
+    {% set t_last_in = t.messages|selectattr('direction', 'equalto', 'in')|list|last %}
+    <span style="margin-inline-start:auto">{{ task_btn('thread', t.id, customer.id, customer.phone, ((customer.name or customer.phone) ~ ': ' ~ (((t_last_in.subject ~ ' - ') if t_last_in and t_last_in.subject else '') ~ (t_last_in.body if t_last_in else 'שיחה')))|truncate(270), '/admin/customers/' ~ customer.id ~ '#thread-' ~ t.id) }}</span>
+    {% if t_pending %}<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <span style="color:#ef4444;font-size:13px">● {{ t_pending|length }} ממתינות לטיפול</span>
       <button type="button" style="border:1px solid #22c55e;background:rgba(34,197,94,.12);color:#22c55e;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:13px"
         onclick="openHandled('{{ url_for('admin.customer_thread_handled', tid=t.id) }}', 'שיחה מ-{{ t.created_at | il_time }}', {back:'customer'})">✔ טופל</button></span>{% endif %}

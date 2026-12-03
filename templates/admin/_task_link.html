@@ -1,0 +1,11 @@
+{# כפתור "📌 למשימה" ליד כל הודעה למנהל. אם ההודעה כבר במשימה פתוחה - מוצג שם המשימה והתאריך.
+   kind: phone / inbox / thread / nedarim / institution; ref: מזהה ההודעה; label: מי ומה בקצרה; url: חזרה להודעה #}
+{% macro task_btn(kind, ref, customer_id=None, phone='', label='', url='') -%}
+{%- set tl = task_link_map().get(kind ~ ':' ~ ref) -%}
+{%- if tl -%}
+<a class="tl-on" href="/admin/tasks" title="ההודעה במשימה: {{ tl.title }} - לחיצה לכל המשימות">📌 {{ tl.title[:28] }}{{ '…' if tl.title|length > 28 }}{% if tl.when %} · {{ tl.when }}{% endif %}</a>
+{%- else -%}
+<button type="button" class="tl-btn" title="הוספה למשימה עתידית - חדשה או קיימת"
+  data-tl="{{ {'kind': kind, 'ref_id': ref, 'customer_id': customer_id or '', 'phone': phone or '', 'label': (label or '')[:280], 'url': url or ''}|tojson|forceescape }}">📌 למשימה</button>
+{%- endif -%}
+{%- endmacro %}

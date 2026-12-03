@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from 'admin/_task_link.html' import task_btn with context %}
 {% block title %}הודעות למנהל{% endblock %}
 {% block content %}
 <div class="container-fluid py-4" dir="rtl">
@@ -128,6 +129,7 @@
 
       <!-- טופל / מחק -->
       <td style="white-space:nowrap">
+        {{ task_btn('phone', msg.id, customer_ids.get(msg.phone), msg.phone, ((msg.name or msg.phone or '') ~ ': ' ~ (msg.transcript or 'הודעה טלפונית'))|truncate(270), '/admin/messages?tab=phone#row-' ~ msg.id) }}
         {% if msg.status != 'done' %}<button type="button" class="mm-done-btn" title="סימון כטופל, עם הסבר"
           onclick="openHandled('{{ url_for('admin.manager_message_handled', id=msg.id) }}','הודעה #{{ msg.id }}{{ ' מ-' ~ msg.phone if msg.phone else '' }}',{return_filter:'{{ status_filter }}'})">✔</button>{% endif %}
         <form style="display:inline" method="POST" action="{{ url_for('admin.delete_manager_message', id=msg.id) }}"

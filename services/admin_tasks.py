@@ -87,7 +87,56 @@ def payload(t):
     return {'id': t.id, 'kind': t.kind, 'title': t.title, 'details': t.details or '',
             'when': loc.strftime('%d/%m %H:%M') if loc else interval_label(t.interval_minutes),
             'source': t.source, 'has_audio': bool(t.rec_url), 'customer_id': t.customer_id,
-            'customer_name': _customer_name(t.customer_id)}
+            'customer_name': _customer_name(t.customer_id), 'links': links_payload(t.id)}
+
+
+# ───────── הודעות שצורפו למשימה (admin_task_links) ─────────
+LINK_KINDS = {'phone': 'הודעה טלפונית', 'inbox': 'תיבה כללית', 'thread': 'הודעה מלקוח',
+              'nedarim': 'נדרים פלוס', 'institution': 'מוסד'}
+
+
+def links_payload(task_id):
+    from models import AdminTaskLink, Customer
+    out = []
+    for l in AdminTaskLink.query.filter_by(task_id=task_id).order_by(AdminTaskLink.created_at).all():
+        c = Customer.query.get(l.customer_id) if l.customer_id else None
+        out.append({'id': l.id, 'kind': l.kind, 'kind_name': LINK_KINDS.get(l.kind, l.kind), 'label': l.label or '',
+                    'url': l.url or '', 'phone': (c.phone if c else None) or l.phone or '',
+                    'customer_id': l.customer_id, 'customer_name': (c.name if c else '') or ''})
+    return out
+
+
+def link_item(task, kind, ref_id, customer_id=None, phone=None, label=None, url=None):
+    """מצרף הודעה למשימה (פעם אחת בלבד לכל משימה). מחזיר את הקישור."""
+    from app import db
+    from models import AdminTaskLink
+    if kind not in LINK_KINDS:
+        raise ValueError('סוג הודעה לא מוכר')
+    l = AdminTaskLink.query.filter_by(task_id=task.id, kind=kind, ref_id=int(ref_id)).first()
+    if not l:
+        l = AdminTaskLink(task_id=task.id, kind=kind, ref_id=int(ref_id))
+        db.session.add(l)
+    l.customer_id = customer_id or None
+    l.phone = (phone or '')[:40] or None
+    l.label = (label or '')[:300] or None
+    url = url or ''
+    import re as _re                                              # רק קישור פנימי ונקי בממשק הניהול
+    l.url = url[:300] if _re.fullmatch(r'/admin/[\w\-/?=&#.%]*', url) else None
+    db.session.commit()
+    return l
+
+
+def link_map():
+    """(סוג, מזהה) -> המשימה הפתוחה שההודעה צורפה אליה - לתווית '📌 במשימה' ליד כל הודעה."""
+    from models import AdminTaskLink, AdminTask
+    rows = (AdminTaskLink.query.join(AdminTask, AdminTask.id == AdminTaskLink.task_id)
+            .filter(AdminTask.status == 'open')
+            .with_entities(AdminTaskLink.kind, AdminTaskLink.ref_id, AdminTask.id, AdminTask.title, AdminTask.due_at).all())
+    out = {}
+    for kind, ref, tid, title, due in rows:
+        loc = to_local(due)
+        out[f'{kind}:{ref}'] = {'id': tid, 'title': title, 'when': loc.strftime('%d/%m') if loc else ''}
+    return out
 
 
 def _customer_name(cid):

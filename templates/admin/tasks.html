@@ -3,6 +3,12 @@
 {% block page_title %}📅 משימות ולו"ז{% endblock %}
 {% block content %}
 <style>
+.tk-links { margin-top:5px; font-size:12.5px } .tk-links summary { cursor:pointer; color:#b45309; font-weight:600 }
+.tk-link { padding:4px 0; border-top:1px dashed var(--border); display:flex; gap:6px; align-items:baseline; flex-wrap:wrap }
+.tk-link .k { font-size:11px; color:var(--text3) } .tk-link .lb { color:var(--text2) }
+.tk-link .x { border:0; background:none; color:var(--text3); cursor:pointer; font-size:12px } .tk-link .x:hover { color:#ef4444 }
+</style>
+<style>
   .tk-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
   @media (max-width:900px){.tk-grid{grid-template-columns:1fr}}
   .tk-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px}
@@ -115,7 +121,13 @@
         <div class="tk-item">
           <div class="tk-when {% if t.due_at < now_utc %}tk-late{% endif %}">{{ loc.strftime('%d/%m %H:%M') }}</div>
           <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
-            {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}</div>
+            {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}
+            {% set lk = task_links.get(t.id) %}{% if lk %}<details class="tk-links"><summary>📌 {{ lk|length }} הודעות במשימה</summary>
+              {% for l in lk %}<div class="tk-link"><span class="k">{{ l.kind_name }}</span>
+                {% if l.customer_id %}<a href="/admin/customers/{{ l.customer_id }}"><b>{{ l.customer_name or l.phone }}</b></a>{% if l.customer_name and l.phone %} <span dir="ltr">{{ l.phone }}</span>{% endif %}{% elif l.phone %}<b dir="ltr">{{ l.phone }}</b>{% endif %}
+                <span class="lb">{{ l.label[:160] }}</span>{% if l.url %} <a href="{{ l.url }}">פתיחה ←</a>{% endif %}
+                <form method="POST" action="/admin/tasks/links/{{ l.id }}/delete" style="display:inline" onsubmit="return confirm('להוציא את ההודעה מהמשימה?')"><button class="x" title="הוצאה מהמשימה">✕</button></form></div>{% endfor %}
+            </details>{% endif %}</div>
           <div class="tk-actions"><form method="POST" action="{{ url_for('admin.admin_task_cancel', tid=t.id) }}" onsubmit="return confirm('למחוק את המשימה?')"><button class="btn btn-ghost" type="submit">🗑️</button></form></div>
         </div>
       {% else %}<div class="tk-empty">אין משימות להיום.</div>{% endfor %}
@@ -126,7 +138,13 @@
         <div class="tk-item">
           <div class="tk-when">{{ loc.strftime('%d/%m %H:%M') }}</div>
           <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
-            {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}</div>
+            {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}
+            {% set lk = task_links.get(t.id) %}{% if lk %}<details class="tk-links"><summary>📌 {{ lk|length }} הודעות במשימה</summary>
+              {% for l in lk %}<div class="tk-link"><span class="k">{{ l.kind_name }}</span>
+                {% if l.customer_id %}<a href="/admin/customers/{{ l.customer_id }}"><b>{{ l.customer_name or l.phone }}</b></a>{% if l.customer_name and l.phone %} <span dir="ltr">{{ l.phone }}</span>{% endif %}{% elif l.phone %}<b dir="ltr">{{ l.phone }}</b>{% endif %}
+                <span class="lb">{{ l.label[:160] }}</span>{% if l.url %} <a href="{{ l.url }}">פתיחה ←</a>{% endif %}
+                <form method="POST" action="/admin/tasks/links/{{ l.id }}/delete" style="display:inline" onsubmit="return confirm('להוציא את ההודעה מהמשימה?')"><button class="x" title="הוצאה מהמשימה">✕</button></form></div>{% endfor %}
+            </details>{% endif %}</div>
           <div class="tk-actions"><form method="POST" action="{{ url_for('admin.admin_task_cancel', tid=t.id) }}" onsubmit="return confirm('למחוק את המשימה?')"><button class="btn btn-ghost" type="submit">🗑️</button></form></div>
         </div>
       {% else %}<div class="tk-empty">אין משימות עתידיות.</div>{% endfor %}

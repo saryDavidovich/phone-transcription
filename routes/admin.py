@@ -41,6 +41,22 @@ def get_fax_provider():
 
 
 @admin_bp.context_processor
+def inject_task_link_map():
+    """task_link_map() בתבניות - איזו הודעה כבר צורפה למשימה פתוחה (נטען רק בעמודים שמשתמשים בו)."""
+    def task_link_map():
+        from flask import g
+        if not hasattr(g, '_task_link_map'):
+            try:
+                from services import admin_tasks as AT
+                g._task_link_map = AT.link_map()
+            except Exception:
+                db.session.rollback()
+                g._task_link_map = {}
+        return g._task_link_map
+    return {'task_link_map': task_link_map}
+
+
+@admin_bp.context_processor
 def inject_new_messages_count():
     from models import ManagerMessage, CustomerMessage, GeneralInboxMessage
     try:
@@ -4631,6 +4647,7 @@ def admin_tasks():
                            prev_y=prev_y, prev_m=prev_m, next_y=next_y, next_m=next_m,
                            today_date=now_local.date(), today=today, upcoming=upcoming, reminders=reminders,
                            done=done, intervals=AT.INTERVALS, to_local=AT.to_local,
+                           task_links={t.id: L for t in list(today) + list(upcoming) for L in [AT.links_payload(t.id)] if L},
                            interval_label=AT.interval_label, now_utc=datetime.utcnow(),
                            default_dt=(now_local + timedelta(hours=1)).strftime('%Y-%m-%dT%H:00'))
 
@@ -4671,6 +4688,69 @@ def admin_task_create():
     flash('המשימה נשמרה' if t else f'לא נשמר: {err}')
     if request.form.get('back') == 'customer' and cust_id:
         return redirect(url_for('admin.customer_detail', id=cust_id) + '#sec-mytasks')
+    return redirect(_tasks_back())
+
+
+@admin_bp.route('/tasks/open.json')
+@login_required
+def admin_tasks_open_json():
+    """המשימות הפתוחות - לבחירה בחלון "📌 למשימה" שליד כל הודעה."""
+    from services import admin_tasks as AT
+    from models import AdminTask, AdminTaskLink
+    rows = (AdminTask.query.filter(AdminTask.status == 'open')
+            .order_by(AdminTask.due_at.is_(None), AdminTask.due_at).limit(200).all())
+    counts = dict(db.session.query(AdminTaskLink.task_id, func.count()).group_by(AdminTaskLink.task_id).all())
+    out = []
+    for t in rows:
+        loc = AT.to_local(t.due_at)
+        out.append({'id': t.id, 'title': t.title, 'when': loc.strftime('%d/%m/%Y %H:%M') if loc else AT.interval_label(t.interval_minutes),
+                    'links': counts.get(t.id, 0), 'details': (t.details or '')[:120]})
+    return jsonify({'tasks': out})
+
+
+@admin_bp.route('/tasks/link', methods=['POST'])
+@login_required
+def admin_task_link():
+    """צירוף הודעה למשימה: חדשה (כותרת + תאריך) או קיימת. כשהמועד מגיע - המשימה קופצת עם כל ההודעות שצורפו."""
+    from services import admin_tasks as AT
+    from models import AdminTask
+    f = request.form
+    try:
+        if f.get('mode') == 'existing':
+            t = AdminTask.query.get(int(f.get('task_id') or 0))
+            if not t or t.status != 'open':
+                return jsonify({'ok': False, 'error': 'המשימה לא נמצאה או שכבר נסגרה'}), 400
+        else:
+            try:
+                due_local = datetime.strptime(f.get('due', ''), '%Y-%m-%dT%H:%M')
+            except ValueError:
+                return jsonify({'ok': False, 'error': 'חובה לבחור תאריך ושעה'}), 400
+            cid = int(f['customer_id']) if str(f.get('customer_id') or '').isdigit() else None
+            # הפירוט רשות - ההודעות עצמן מוצגות במשימה (source='message' פוטר מחובת הפירוט)
+            t, err = AT.create(f.get('title'), f.get('details') or '', kind='scheduled', source='message',
+                               due_local=due_local, category=f.get('category') or ('customers' if cid else None))
+            if not t:
+                return jsonify({'ok': False, 'error': err}), 400
+        cid = int(f['customer_id']) if str(f.get('customer_id') or '').isdigit() else None
+        AT.link_item(t, f.get('kind'), int(f.get('ref_id') or 0), customer_id=cid, phone=f.get('phone'),
+                     label=f.get('label'), url=f.get('url'))
+        loc = AT.to_local(t.due_at)
+        return jsonify({'ok': True, 'task': {'id': t.id, 'title': t.title, 'when': loc.strftime('%d/%m') if loc else ''}})
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 400
+
+
+@admin_bp.route('/tasks/links/<int:lid>/delete', methods=['POST'])
+@login_required
+def admin_task_link_delete(lid):
+    from models import AdminTaskLink
+    l = AdminTaskLink.query.get_or_404(lid)
+    db.session.delete(l)
+    db.session.commit()
+    if request.accept_mimetypes.best == 'application/json' or request.is_json:
+        return jsonify({'ok': True})
+    flash('ההודעה הוסרה מהמשימה')
     return redirect(_tasks_back())
 
 

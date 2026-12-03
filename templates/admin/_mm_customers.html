@@ -15,7 +15,7 @@
   <div style="padding:16px;color:var(--text2);font-size:13px">אין שיחות שממתינות לטיפול 👍</div>
   {% else %}
   <table>
-    <thead><tr><th style="width:150px">התקבלה</th><th style="width:180px">לקוח</th><th>ההודעה האחרונה</th><th style="width:210px"></th></tr></thead>
+    <thead><tr><th style="width:150px">התקבלה</th><th style="width:180px">לקוח</th><th>ההודעה האחרונה</th><th style="width:300px"></th></tr></thead>
     <tbody>
     {% for p in pending_threads %}
       <tr>
@@ -26,6 +26,7 @@
           {% if p.count > 1 %}<div style="font-size:11px;color:var(--text2)">ועוד {{ p.count - 1 }} הודעות שלא טופלו</div>{% endif %}</td>
         <td style="white-space:nowrap">
           <a href="{{ url_for('admin.customer_detail', id=p.thread.customer_id) }}#thread-{{ p.thread.id }}" class="btn btn-sm btn-primary">פתח שיחה</a>
+          {{ task_btn('thread', p.thread.id, p.thread.customer_id, p.customer.phone, ((p.customer.name or p.customer.phone) ~ ': ' ~ ((p.last.subject ~ ' - ') if p.last.subject else '') ~ (p.last.body or ''))|truncate(270), url_for('admin.customer_detail', id=p.thread.customer_id) ~ '#thread-' ~ p.thread.id) }}
           <button type="button" class="mm-done-btn wide" onclick='openHandled("{{ url_for("admin.customer_thread_handled", tid=p.thread.id) }}", {{ ("שיחה עם " ~ (p.customer.name or p.customer.phone))|tojson }})'>✔ טופל</button>
         </td>
       </tr>

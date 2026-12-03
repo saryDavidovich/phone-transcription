@@ -288,6 +288,17 @@
       '<div style="font-size:20px;font-weight:700;margin-bottom:8px">' + esc(t.title) + '</div>' +
       (t.details ? '<div style="font-size:14px;white-space:pre-wrap;color:var(--text2,#a0aec0);margin-bottom:12px;max-height:200px;overflow:auto">' + esc(t.details) + '</div>' : '') +
       (t.customer_id ? '<div style="margin-bottom:10px"><a href="/admin/customers/' + t.customer_id + '" style="color:#93a8ff" onclick="document.getElementById(\'tkOverlay\').style.display=\'none\';setTimeout(function(){var o=document.getElementById(\'tkOverlay\');if(o)o.style.display=\'flex\'},15000)">👤 לכרטיס של ' + esc(t.customer_name || 'הלקוח') + ' (החלון יחזור תוך 15 שניות)</a></div>' : '') +
+      // הודעות שצורפו למשימה (למשל כל הלקוחות שביקשו את אותו פיתוח) - טלפון ומעבר להודעה
+      ((t.links || []).length ? '<div style="margin-bottom:10px;max-height:220px;overflow:auto;border:1px solid var(--border,#2d3561);border-radius:10px;padding:6px 10px">' +
+        '<div style="font-size:12.5px;color:var(--text2,#94a3b8);margin-bottom:4px">📌 ' + t.links.length + ' הודעות במשימה - לחזור אליהם:</div>' +
+        t.links.map(function (l) {
+          var who = esc(l.customer_name || '') + (l.phone ? ' <span dir="ltr">' + esc(l.phone) + '</span>' : '');
+          return '<div style="padding:4px 0;border-top:1px solid var(--border,#2d3561);font-size:13px">' +
+            '<span style="font-size:11px;color:var(--text2,#94a3b8)">' + esc(l.kind_name) + '</span> ' + (who ? '<b>' + who + '</b> · ' : '') +
+            '<span>' + esc((l.label || '').slice(0, 140)) + '</span>' +
+            (l.url ? ' <a href="' + esc(l.url) + '" style="color:#93a8ff" onclick="document.getElementById(\'tkOverlay\').style.display=\'none\';setTimeout(function(){var o=document.getElementById(\'tkOverlay\');if(o)o.style.display=\'flex\'},15000)">פתיחה ←</a>' : '') +
+            '</div>';
+        }).join('') + '</div>' : '') +
       '<textarea id="tkNote" rows="3" placeholder="' + (sched ? 'מה בוצע? (חובה)' : 'הערה (רשות)') +
         '" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--border,#2d3561);background:var(--surface2,#232946);color:inherit;padding:10px;font:inherit;font-size:14px"></textarea>' +
       '<div id="tkErr" style="color:#f87171;font-size:13px;min-height:18px;margin-top:4px"></div>' +
@@ -326,6 +337,122 @@
   document.addEventListener('turbo:load', render);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poll); else poll();
   setInterval(poll, 30000);
+})();
+</script>
+<style>
+.tl-btn { border:1px solid var(--border); background:var(--surface2); color:var(--text2); border-radius:8px; padding:3px 9px; font-size:12px; cursor:pointer; white-space:nowrap; font-family:inherit }
+.tl-btn:hover { border-color:#f59e0b; color:var(--text) }
+.tl-on { display:inline-block; font-size:11.5px; color:#b45309; background:rgba(245,158,11,.14); border-radius:8px; padding:2px 8px; text-decoration:none; white-space:nowrap; font-weight:600 }
+#tlModal { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:900; display:none; align-items:center; justify-content:center; padding:14px }
+#tlModal .box { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; width:min(520px,100%); max-height:92vh; overflow:auto; padding:18px 20px; box-shadow:0 20px 50px rgba(0,0,0,.5) }
+#tlModal .tabs { display:flex; gap:6px; margin:10px 0 12px } #tlModal .tabs button { flex:1; padding:8px; border-radius:9px; border:1px solid var(--border); background:var(--surface2); color:var(--text2); cursor:pointer; font-family:inherit; font-size:13.5px }
+#tlModal .tabs button.on { border-color:#f59e0b; color:var(--text); font-weight:700; background:rgba(245,158,11,.12) }
+#tlModal label { display:block; font-size:12.5px; color:var(--text2); margin:8px 0 3px }
+#tlModal input, #tlModal textarea { width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; font-size:14px }
+#tlModal .chips { display:flex; gap:5px; flex-wrap:wrap; margin-top:6px } #tlModal .chips button { padding:3px 10px; border-radius:14px; border:1px solid var(--border); background:var(--surface2); color:var(--text2); font-size:12px; cursor:pointer; font-family:inherit }
+#tlModal .tl-list { max-height:280px; overflow:auto; border:1px solid var(--border); border-radius:10px; margin-top:8px }
+#tlModal .tl-list div { padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; font-size:13.5px } #tlModal .tl-list div:hover { background:var(--surface2) }
+#tlModal .tl-list div.on { background:rgba(245,158,11,.16) } #tlModal .tl-list small { color:var(--text3); display:block; font-size:11.5px }
+#tlModal .what { font-size:12.5px; color:var(--text2); background:var(--surface2); border-radius:8px; padding:7px 10px; max-height:70px; overflow:hidden }
+</style>
+<script>
+(function () {   // "📌 למשימה" - צירוף הודעה למשימה חדשה או קיימת (templates/admin/_task_link.html)
+  if (window.__tlOn) return; window.__tlOn = 1;
+  var cur = null, btn = null, mode = 'new', pick = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;'); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function dt(days) { var d = new Date(); d.setDate(d.getDate() + days); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T10:00'; }
+  function modal() {
+    var m = document.getElementById('tlModal');
+    if (m) return m;
+    m = document.createElement('div'); m.id = 'tlModal';
+    m.innerHTML = '<div class="box" role="dialog"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">📌 הוספה למשימה</b>' +
+      '<button type="button" data-x style="border:0;background:none;color:var(--text2);font-size:20px;cursor:pointer">✕</button></div>' +
+      '<div class="what" id="tlWhat"></div>' +
+      '<div class="tabs"><button type="button" data-m="new" class="on">משימה חדשה</button><button type="button" data-m="existing">למשימה קיימת</button></div>' +
+      '<div id="tlNew"><label>המשימה</label><input id="tlTitle" maxlength="200" placeholder="למשל: לחזור ללקוחות כשהפיתוח של ... מוכן">' +
+      '<label>מתי להזכיר (המשימה תקפוץ אז)</label><input type="datetime-local" id="tlDue">' +
+      '<div class="chips"><button type="button" data-d="1">מחר</button><button type="button" data-d="3">עוד 3 ימים</button><button type="button" data-d="7">שבוע</button><button type="button" data-d="14">שבועיים</button><button type="button" data-d="30">חודש</button></div>' +
+      '<label>פירוט (רשות)</label><textarea id="tlDetails" rows="2"></textarea></div>' +
+      '<div id="tlEx" style="display:none"><input id="tlSearch" placeholder="חיפוש משימה..."><div class="tl-list" id="tlList"><div style="cursor:default;color:var(--text3)">טוען...</div></div></div>' +
+      '<div id="tlErr" style="color:#ef4444;font-size:13px;min-height:18px;margin-top:8px"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:4px"><button type="button" id="tlSave" class="btn btn-primary" style="padding:8px 20px">שמירה</button>' +
+      '<button type="button" data-x class="btn btn-ghost" style="padding:8px 16px">ביטול</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) {
+      if (e.target === m || e.target.closest('[data-x]')) { m.style.display = 'none'; return; }
+      var t = e.target.closest('[data-m]'); if (t) setMode(t.dataset.m);
+      var c = e.target.closest('[data-d]'); if (c) document.getElementById('tlDue').value = dt(+c.dataset.d);
+      var it = e.target.closest('[data-tid]');
+      if (it) { pick = +it.dataset.tid; m.querySelectorAll('.tl-list div').forEach(function (x) { x.classList.toggle('on', x === it); }); }
+    });
+    m.querySelector('#tlSearch').addEventListener('input', function () { list(this.value); });
+    m.querySelector('#tlSave').addEventListener('click', save);
+    return m;
+  }
+  var tasks = null;
+  function list(q) {
+    var box = document.getElementById('tlList');
+    if (!tasks) return;
+    q = (q || '').trim();
+    var L = tasks.filter(function (t) { return !q || (t.title + ' ' + t.details).indexOf(q) >= 0; });
+    box.innerHTML = L.map(function (t) {
+      return '<div data-tid="' + t.id + '"' + (t.id === pick ? ' class="on"' : '') + '><b>' + esc(t.title) + '</b><small>⏰ ' + esc(t.when) +
+        (t.links ? ' · 📌 ' + t.links + ' הודעות כבר במשימה' : '') + '</small></div>';
+    }).join('') || '<div style="cursor:default;color:var(--text3)">' + (q ? 'לא נמצאה משימה' : 'אין משימות פתוחות - צור משימה חדשה') + '</div>';
+  }
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('#tlModal [data-m]').forEach(function (b) { b.classList.toggle('on', b.dataset.m === m); });
+    document.getElementById('tlNew').style.display = m === 'new' ? '' : 'none';
+    document.getElementById('tlEx').style.display = m === 'existing' ? '' : 'none';
+    if (m === 'existing' && !tasks) {
+      fetch('/admin/tasks/open.json', {cache: 'no-store'}).then(function (r) { return r.json(); })
+        .then(function (d) { tasks = d.tasks || []; list(document.getElementById('tlSearch').value); })
+        .catch(function () { document.getElementById('tlList').innerHTML = '<div style="color:#ef4444">הטעינה נכשלה</div>'; });
+    }
+  }
+  function open(b) {
+    btn = b; cur = JSON.parse(b.dataset.tl); pick = null; tasks = null;
+    var m = modal();
+    document.getElementById('tlWhat').textContent = cur.label || '';
+    document.getElementById('tlTitle').value = ''; document.getElementById('tlDetails').value = '';
+    document.getElementById('tlDue').value = dt(7); document.getElementById('tlErr').textContent = '';
+    document.getElementById('tlSearch').value = '';
+    setMode('new'); m.style.display = 'flex';
+    setTimeout(function () { document.getElementById('tlTitle').focus(); }, 50);
+  }
+  function save() {
+    var err = document.getElementById('tlErr'), f = new FormData();
+    Object.keys(cur).forEach(function (k) { f.append(k, cur[k]); });
+    f.append('mode', mode);
+    if (mode === 'new') {
+      var title = document.getElementById('tlTitle').value.trim();
+      if (!title) { err.textContent = 'כתוב מה המשימה'; return; }
+      if (!document.getElementById('tlDue').value) { err.textContent = 'בחר מתי להזכיר'; return; }
+      f.append('title', title); f.append('due', document.getElementById('tlDue').value);
+      f.append('details', document.getElementById('tlDetails').value.trim());
+    } else {
+      if (!pick) { err.textContent = 'בחר משימה מהרשימה'; return; }
+      f.append('task_id', pick);
+    }
+    err.textContent = '';
+    fetch('/admin/tasks/link', {method: 'POST', body: f, headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { err.textContent = d.error || 'השמירה נכשלה'; return; }
+        document.getElementById('tlModal').style.display = 'none';
+        var a = document.createElement('a'); a.className = 'tl-on'; a.href = '/admin/tasks';
+        a.textContent = '📌 ' + (d.task.title.length > 28 ? d.task.title.slice(0, 28) + '…' : d.task.title) + (d.task.when ? ' · ' + d.task.when : '');
+        a.title = 'ההודעה במשימה: ' + d.task.title;
+        if (btn && btn.parentNode) btn.parentNode.replaceChild(a, btn);
+      })
+      .catch(function () { err.textContent = 'השמירה נכשלה - בדוק חיבור'; });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.tl-btn'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); open(b);
+  }, true);
 })();
 </script>
 <script>

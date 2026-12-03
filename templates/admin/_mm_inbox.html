@@ -41,6 +41,7 @@
         </td>
         <td>{{ t.messages|length }}</td>
         <td style="white-space:nowrap">
+          {{ task_btn('inbox', t.id, None, '', ((t.from_email or '') ~ ': ' ~ (t.subject or '(ללא נושא)'))|truncate(270), url_for('admin.inbox_thread_detail', id=t.id)) }}
           {% if not t.is_read %}<button type="button" class="mm-done-btn" onclick='openHandled("{{ url_for("admin.inbox_thread_handled", id=t.id) }}", {{ (t.subject or t.from_email)|tojson }})'>✔ טופל</button>{% endif %}
           <form method="POST" action="{{ url_for('admin.delete_inbox_message', id=t.id) }}" style="display:inline"
                 onsubmit="return confirm('למחוק את השרשור הזה לצמיתות?')">

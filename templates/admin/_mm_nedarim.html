@@ -54,7 +54,7 @@
   <div style="padding:16px;color:var(--text2);font-size:13px">עוד לא התקבלו הודעות מנדרים פלוס.</div>
   {% else %}
   <table>
-    <thead><tr><th style="width:140px">נשלחה</th><th style="width:190px">שולח</th><th>ההודעה</th><th style="width:110px"></th></tr></thead>
+    <thead><tr><th style="width:140px">נשלחה</th><th style="width:190px">שולח</th><th>ההודעה</th><th style="width:220px"></th></tr></thead>
     <tbody>
     {% for m in nedarim_msgs %}
       {% set ph = m.client_phone|replace('-', '')|replace(' ', '') %}
@@ -72,7 +72,8 @@
           {% if not m.is_read and m.handled_note and m.handled_note.startswith('⚙') %}<div class="mm-note" style="color:#ef4444">{{ m.handled_note }}</div>{% endif %}
           {% if m.is_read and m.handled_note %}<div class="mm-note">✔ {{ m.handled_note }}{% if m.handled_at %} · {{ m.handled_at | il_time('%d/%m %H:%M') }}{% endif %}</div>{% endif %}
         </td>
-        <td>{% if not m.is_read %}<button type="button" class="mm-done-btn wide" onclick='openHandled("{{ url_for("admin.nedarim_message_handled", id=m.id) }}", {{ ("הודעה מ" ~ (m.client_name or m.client_phone or "נדרים פלוס"))|tojson }})'>✔ טופל</button>{% endif %}</td>
+        <td style="white-space:nowrap">{{ task_btn('nedarim', m.id, cid, m.client_phone, ((m.client_name or m.client_phone or 'נדרים פלוס') ~ ': ' ~ (m.message or 'הודעה קולית'))|truncate(270), '/admin/messages?tab=nedarim') }}
+          {% if not m.is_read %}<button type="button" class="mm-done-btn wide" onclick='openHandled("{{ url_for("admin.nedarim_message_handled", id=m.id) }}", {{ ("הודעה מ" ~ (m.client_name or m.client_phone or "נדרים פלוס"))|tojson }})'>✔ טופל</button>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

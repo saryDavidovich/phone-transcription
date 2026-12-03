@@ -989,6 +989,22 @@ class AdminTask(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class AdminTaskLink(db.Model):
+    """הודעה (מכל סוג) שצורפה למשימה. משימה אחת יכולה לרכז כמה הודעות וכמה לקוחות -
+    למשל כמה לקוחות שביקשו אותו פיתוח, וצריך לחזור לכולם כשהוא מוכן."""
+    __tablename__ = 'admin_task_links'
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)        # phone / inbox / thread / nedarim / institution
+    ref_id = db.Column(db.Integer, nullable=False)
+    customer_id = db.Column(db.Integer, nullable=True)
+    phone = db.Column(db.String(40), nullable=True)
+    label = db.Column(db.String(300), nullable=True)       # מי ומה, בקצרה
+    url = db.Column(db.String(300), nullable=True)         # חזרה להודעה עצמה
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.Index('ix_task_link_ref', 'kind', 'ref_id'),)
+
+
 class CustomerAccount(db.Model):
     """פרטי הכניסה של לקוח פרטי לאזור הלקוח (/my). טבלה נפרדת מ-Customer בכוונה: אף מסך
     או API אחר לא טוען/מחזיר את השדות האלה, והם לא ניתנים לעריכה מתוך טופס פרטי לקוח.
