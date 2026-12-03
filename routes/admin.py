@@ -4734,6 +4734,7 @@ def admin_task_link():
         cid = int(f['customer_id']) if str(f.get('customer_id') or '').isdigit() else None
         AT.link_item(t, f.get('kind'), int(f.get('ref_id') or 0), customer_id=cid, phone=f.get('phone'),
                      label=f.get('label'), url=f.get('url'))
+        AT.mark_handled(f.get('kind'), int(f.get('ref_id') or 0), t)    # עבר למשימה = טופל (הסימון האדום יורד)
         loc = AT.to_local(t.due_at)
         return jsonify({'ok': True, 'task': {'id': t.id, 'title': t.title, 'when': loc.strftime('%d/%m') if loc else ''}})
     except ValueError as e:

@@ -446,6 +446,8 @@
         a.textContent = '📌 ' + (d.task.title.length > 28 ? d.task.title.slice(0, 28) + '…' : d.task.title) + (d.task.when ? ' · ' + d.task.when : '');
         a.title = 'ההודעה במשימה: ' + d.task.title;
         if (btn && btn.parentNode) btn.parentNode.replaceChild(a, btn);
+        // ההודעה סומנה כטופלה בשרת - מרעננים כדי שהסימון האדום והמונים יתעדכנו (באותו מקום בעמוד)
+        setTimeout(function () { location.reload(); }, 350);
       })
       .catch(function () { err.textContent = 'השמירה נכשלה - בדוק חיבור'; });
   }

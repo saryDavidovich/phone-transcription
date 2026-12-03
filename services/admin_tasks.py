@@ -126,6 +126,42 @@ def link_item(task, kind, ref_id, customer_id=None, phone=None, label=None, url=
     return l
 
 
+def mark_handled(kind, ref_id, task):
+    """ההודעה עברה למשימה - נחשבת "טופלה" (הסימון האדום יורד), עם הערה לאיזו משימה ועד מתי.
+    בדיוק כמו "✔ טופל" בכל לשונית."""
+    from app import db
+    from models import (ManagerMessage, GeneralInboxMessage, CustomerMessage, NedarimMessage,
+                        InstitutionChatMessage)
+    loc = to_local(task.due_at)
+    note = f'📌 הועבר למשימה: {task.title}' + (f' (עד {loc.strftime("%d/%m/%Y")})' if loc else '')
+    now = datetime.utcnow()
+    if kind == 'phone':
+        m = ManagerMessage.query.get(ref_id)
+        if m and m.status != 'done':
+            old = (m.admin_note or '').strip()
+            m.admin_note = f'{old}\n{note}' if old else note
+            m.status = 'done'
+    elif kind == 'inbox':
+        m = GeneralInboxMessage.query.get(ref_id)
+        if m and not m.is_read:
+            m.is_read, m.handled_note, m.handled_at = True, note, now
+    elif kind == 'nedarim':
+        m = NedarimMessage.query.get(ref_id)
+        if m and not m.is_read:
+            m.is_read, m.handled_note, m.handled_at = True, note, now
+    elif kind == 'thread':
+        pending = (CustomerMessage.query.filter_by(thread_id=ref_id, direction='in', is_read=False)
+                   .order_by(CustomerMessage.created_at.asc()).all())
+        for m in pending:
+            m.is_read, m.handled_at = True, now
+        if pending:
+            pending[-1].handled_note = note
+    elif kind == 'institution':
+        InstitutionChatMessage.query.filter_by(institution_id=ref_id, direction='in', is_read=False) \
+            .update({'is_read': True})
+    db.session.commit()
+
+
 def link_map():
     """(סוג, מזהה) -> המשימה הפתוחה שההודעה צורפה אליה - לתווית '📌 במשימה' ליד כל הודעה."""
     from models import AdminTaskLink, AdminTask
