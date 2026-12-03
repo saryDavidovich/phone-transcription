@@ -2981,7 +2981,7 @@ def transcribe_compare():
         opts = {'model': request.form.get('model') if request.form.get('model') in ('flash', 'think', 'flash36', 'pro') else 'flash',
                 'slow': request.form.get('slow') == '1', 'clean': request.form.get('clean') == '1',
                 'brief': request.form.get('brief') == '1', 'alef': request.form.get('run_alef') == '1',
-                'stamps': request.form.get('stamps') == '1',
+                'stamps': request.form.get('stamps') == '1', 'google': request.form.get('google') == '1',
                 'auto_analyze': request.form.get('auto_analyze') == '1'}
         job = TranscribeCompare(name=name, rec_url=rec_url, language=language, route=route, status='running',
                                 options=opts, recording_id=rec_id, alef_text=_alef_text_from_request())
@@ -3075,7 +3075,7 @@ def _run_compare_analysis(job_id):
             brief = next((r.get('briefing') for r in (job.report or []) if isinstance(r, dict) and r.get('briefing')), None)
             client = genai.Client(api_key=os.environ.get('GOOGLE_API_KEY'))
             res = TV3.analyze(client, gtypes, src[0] if src else None,
-                              {'v2': job.v2_text, 'v3': job.v3_text, 'alef': job.alef_text}, brief)
+                              {'v2': job.v2_text, 'v3': job.v3_text, 'google': job.g_text, 'alef': job.alef_text}, brief)
             job = TranscribeCompare.query.get(job_id)
             job.analysis, job.analysis_status = res, 'done'
         except Exception as e:
@@ -3101,7 +3101,8 @@ def compare_bundle(job, limit=None):
         return t if not limit or len(t) <= limit else t[:limit] + f'\n[... קוצר - {len(t)} תווים בסך הכל]'
     L = [f'### השוואת תמלול #{job.id} - {job.name or ""}',
          f'שפה: {job.language} | מסלול כפוי: {job.route or "אוטומטי"} | אפשרויות v3: {_j.dumps(job.options or {}, ensure_ascii=False)}',
-         f'זמן: v2 {job.v2_seconds or "?"} שנ׳, v3 {job.v3_seconds or "?"} שנ׳ | סטטוס: {job.status}'
+         f'זמן: v2 {job.v2_seconds or "?"} שנ׳, v3 {job.v3_seconds or "?"} שנ׳'
+         f'{" , Google " + str(job.g_seconds or "?") + " שנ׳" if job.g_text is not None else ""} | סטטוס: {job.status}'
          f' | אלף בוט: {job.alef_status or ("הודבק" if job.alef_text else "אין")}', '']
     for r in job.report or []:
         if not isinstance(r, dict):
@@ -3121,6 +3122,8 @@ def compare_bundle(job, limit=None):
     if job.analysis:
         L += ['', '## ניתוח אוטומטי', _j.dumps(job.analysis, ensure_ascii=False, indent=1)]
     L += ['', '## תמלול v2', cut(job.v2_text), '', '## תמלול v3', cut(job.v3_text)]
+    if job.g_text is not None:
+        L += ['', '## תמלול מנוע Google (gemini-3.5-transcribe, בלי מילון)', cut(job.g_text)]
     if job.alef_text:
         L += ['', '## תמלול אלף בוט', cut(job.alef_text)]
     L += ['', '---', 'תעבור על כל זה ותחליט: מה הבעיות, איפה כל מנוע יותר נכון, ומה לשפר במנוע שלנו.']
@@ -3249,10 +3252,14 @@ def _run_compare(job_id):
                 db.session.rollback()
                 job = TranscribeCompare.query.get(job_id)
         try:
-            for eng in ('v2', 'v3'):
+            from services import transcribe_v2 as _TV2
+            for eng in ('v2', 'v3') + (('transcribe',) if (job.options or {}).get('google') else ()):
                 report = []
                 tok = TV3.engine_override.set(eng)
                 tok2 = TV3.options_override.set(job.options or {})
+                # מנוע Google בהשוואה: בלי מילון מונחים, ובלי מעבר שקט ל-v2 כשהוא נכשל
+                tok3 = _TV2.dedicated_vocab.set(False)
+                tok4 = _TV2.dedicated_strict.set(True)
                 t0 = _t.time()
                 try:
                     with TV3.route_context(job.route, report=report):
@@ -3260,9 +3267,13 @@ def _run_compare(job_id):
                 finally:
                     TV3.engine_override.reset(tok)
                     TV3.options_override.reset(tok2)
+                    _TV2.dedicated_vocab.reset(tok3)
+                    _TV2.dedicated_strict.reset(tok4)
                 job = TranscribeCompare.query.get(job_id)
                 if eng == 'v2':
                     job.v2_text, job.v2_seconds = text or '', round(_t.time() - t0, 1)
+                elif eng == 'transcribe':
+                    job.g_text, job.g_seconds = text or '', round(_t.time() - t0, 1)
                 else:
                     job.v3_text, job.v3_seconds, job.report = text or '', round(_t.time() - t0, 1), report
                 db.session.commit()

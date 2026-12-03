@@ -1236,6 +1236,12 @@ def _gemini_from_url(url, language='he', output_language='he'):
                             chunk_transcript = TV2.transcribe_dedicated(client, chunk_bytes, mime_type, language,
                                                                         output_language)
                         except Exception as te:
+                            if TV2.dedicated_strict.get():     # כלי ההשוואה: רואים שנכשל, לא מחליפים ב-v2
+                                if attempt < 2:
+                                    raise                        # תקלה רגעית - עוד ניסיון
+                                log.warning(f"Chunk {chunk_num}: dedicated transcribe model failed ({te})")
+                                chunk_transcript = f'[חלק {chunk_num}: מנוע Google נכשל - {str(te)[:150]}]'
+                                break
                             log.warning(f"Chunk {chunk_num}: dedicated transcribe model failed ({te}) - using v2")
                             chunk_transcript = TV2.transcribe_chunk(client, gtypes, chunk_bytes, mime_type, language,
                                                                     output_language, prev_tail, chunk_num, n_chunks, seconds)

@@ -660,6 +660,8 @@ def _migrate_db():
         "ALTER TABLE customer_messages ADD COLUMN IF NOT EXISTS subject VARCHAR(500)",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS ad_campaign_id INTEGER",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS ad_manual BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE transcribe_compares ADD COLUMN IF NOT EXISTS g_text TEXT",
+        "ALTER TABLE transcribe_compares ADD COLUMN IF NOT EXISTS g_seconds FLOAT",
         "CREATE INDEX IF NOT EXISTS ix_customers_ad_campaign_id ON customers (ad_campaign_id)",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS transcribe_terms TEXT",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS transcribe_terms TEXT",

@@ -532,6 +532,11 @@ def _transcribe_once(client, gtypes, chunk_bytes, mime_type, language, output_la
     return text.strip()
 
 
+# כלי ההשוואה: המודל הייעודי בלי מילון מונחים (כל הקלטה שונה), ובלי לעבור בשקט ל-v2 כשהוא נכשל
+dedicated_vocab = contextvars.ContextVar('transcribe_dedicated_vocab', default=True)
+dedicated_strict = contextvars.ContextVar('transcribe_dedicated_strict', default=False)
+
+
 def transcribe_dedicated(client, chunk_bytes, mime_type, language, output_language):
     """המודל הייעודי לתמלול (gemini-3.5-transcribe). מחזיר טקסט (בשפת הדיבור) או זורק שגיאה."""
     import io
@@ -539,7 +544,7 @@ def transcribe_dedicated(client, chunk_bytes, mime_type, language, output_langua
     up = client.files.upload(file=io.BytesIO(chunk_bytes), config={'mime_type': mime_type})
     try:
         cfg = {'transcription_config': {'language_codes': [lang_code], 'mode': 'smart'}}
-        if language == 'he':
+        if language == 'he' and dedicated_vocab.get():
             cfg['transcription_config']['custom_vocabulary'] = TORAH_VOCAB[:100]
         res = client.interactions.create(model='gemini-3.5-transcribe',
                                          input=[{'type': 'audio', 'uri': up.uri, 'mime_type': up.mime_type}],

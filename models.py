@@ -1135,6 +1135,8 @@ class TranscribeCompare(db.Model):
     analysis = db.Column(db.JSON, nullable=True)              # ניתוח אוטומטי: מה שונה, מי צודק, מה לשפר
     analysis_status = db.Column(db.String(20), nullable=True)  # running / done / error
     alef_status = db.Column(db.String(20), nullable=True)      # running / done / error - הרצה אוטומטית באלף בוט
+    g_text = db.Column(db.Text, nullable=True)                 # מנוע התמלול הייעודי של Google (gemini-3.5-transcribe)
+    g_seconds = db.Column(db.Float, nullable=True)
     error = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

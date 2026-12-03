@@ -42,6 +42,7 @@
       <label title="נשלח גם עותק מואט ל-80% של אותו קטע"><input type="checkbox" name="slow" value="1"> עותק מואט</label>
       <label title="סינון זמזום ורעש ואיזון עוצמה"><input type="checkbox" name="clean" value="1"> ניקוי רעשים</label>
       <label title="ניסוי: v3 מחזיר זמן בהקלטה המקורית לכל קטע של עד 20 שניות - חייב להיצמד למה שנשמע. לחיצה על זמן מנגנת מאותו מקום; ⚠ = חשד שהמודל לא נצמד להקלטה"><input type="checkbox" name="stamps" value="1"> מראי מקום (זמנים)</label>
+      <label title="עמודה נוספת: המודל הייעודי של Google לתמלול (gemini-3.5-transcribe), בלי מילון מונחים ובלי הפרומפט שלנו. בערך חצי סנט לדקת הקלטה"><input type="checkbox" name="google" value="1"> גם מנוע התמלול של Google</label>
       <label title="שולח את אותה הקלטה לאלף בוט דרך ה-API (מסלול רגיל, נגבה מהקרדיטים שלך שם)"><input type="checkbox" name="run_alef" value="1" checked> להריץ גם באלף בוט</label>
       <label title="בסוף - האזנה להקלטה והשוואה: מה נאמר, מי צדק, מה לשפר"><input type="checkbox" name="auto_analyze" value="1" checked> ניתוח אוטומטי בסוף</label>
       <button class="btn btn-primary" type="submit">▶ הרץ השוואה</button>
@@ -124,12 +125,15 @@
   </table>
   {% endif %}
 
-  {% set cols = 3 if (job.alef_text or job.alef_status) else 2 %}
+  {% set has_g = job.g_text is not none or (job.options or {}).get('google') %}
+  {% set cols = 2 + (1 if has_g else 0) + (1 if (job.alef_text or job.alef_status) else 0) %}
   <div class="cmp-grid" style="grid-template-columns:repeat({{ cols }}, minmax(0,1fr))">
     <div><div style="font-weight:700;margin-bottom:6px">v2 (המנוע הנוכחי){% if job.v2_seconds %} · {{ job.v2_seconds }} שנ׳{% endif %}</div>
       <div class="cmp-text" data-col>{{ job.v2_text or ('⏳' if job.status == 'running' else '') }}</div></div>
     <div><div style="font-weight:700;margin-bottom:6px">v3 (המנוע החדש){% if job.v3_seconds %} · {{ job.v3_seconds }} שנ׳{% endif %}</div>
       <div class="cmp-text" data-col>{{ job.v3_text or ('⏳' if job.status == 'running' else '') }}</div></div>
+    {% if has_g %}<div><div style="font-weight:700;margin-bottom:6px" title="gemini-3.5-transcribe - בלי מילון מונחים ובלי הפרומפט שלנו">מנוע Google{% if job.g_seconds %} · {{ job.g_seconds }} שנ׳{% endif %}</div>
+      <div class="cmp-text" data-col>{{ job.g_text if job.g_text is not none else ('⏳ ירוץ אחרי v2 ו-v3' if job.status == 'running' else '') }}</div></div>{% endif %}
     {% if job.alef_text or job.alef_status %}<div><div style="font-weight:700;margin-bottom:6px">אלף בוט</div>
       <div class="cmp-text" data-col>{% if job.alef_text %}{{ job.alef_text }}{% elif job.alef_status == 'running' %}⏳ נשלח לאלף בוט, ממתין לתמלול...{% else %}⚠ התמלול באלף בוט נכשל - אפשר להדביק אותו ידנית למטה{% endif %}</div></div>{% endif %}
   </div>
@@ -155,7 +159,7 @@
     {% if an.verdict %}
       <div style="background:var(--surface2,#f6f7fb);border-radius:10px;padding:12px;line-height:1.8;margin-bottom:12px">{{ an.verdict }}
         {% if not an.with_audio %}<div style="font-size:12px;color:#92400e">⚠ הניתוח נעשה בלי האזנה להקלטה (השמע לא היה זמין)</div>{% endif %}</div>
-      {% set VN = {'v2':'v2','v3':'v3','alef':'אלף בוט','none':'אף אחד'} %}
+      {% set VN = {'v2':'v2','v3':'v3','google':'Google','alef':'אלף בוט','none':'אף אחד'} %}
       {% set CN = {'names':'שמות','pronunciation':'הגייה','quotes':'ציטוטים','aramaic_terms':'ארמית ומונחים','wrong_word':'מילה שגויה','missing':'חסר','extra':'מיותר','punctuation':'פיסוק ומבנה'} %}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px">
         {% for sc in an.scores or [] %}<div style="border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;line-height:1.7">
@@ -163,11 +167,12 @@
           <div>👍 {{ sc.strengths }}</div><div>👎 {{ sc.weaknesses }}</div></div>{% endfor %}
       </div>
       {% if an.issues %}<div style="overflow:auto"><table class="cmp-tbl">
-        <thead><tr><th>סוג</th><th>מה נאמר</th><th>v2</th><th>v3</th>{% if job.alef_text %}<th>אלף בוט</th>{% endif %}<th>הכי נכון</th></tr></thead>
+        <thead><tr><th>סוג</th><th>מה נאמר</th><th>v2</th><th>v3</th>{% if job.g_text %}<th>Google</th>{% endif %}{% if job.alef_text %}<th>אלף בוט</th>{% endif %}<th>הכי נכון</th></tr></thead>
         <tbody>{% for it in an.issues %}<tr>
           <td style="white-space:nowrap">{{ CN.get(it.category, it.category) }}</td><td style="font-weight:600">{{ it.said }}</td>
           <td{% if it.best == 'v2' %} style="background:#dcfce7"{% endif %}>{{ it.v2 }}</td>
           <td{% if it.best == 'v3' %} style="background:#dcfce7"{% endif %}>{{ it.v3 }}</td>
+          {% if job.g_text %}<td{% if it.best == 'google' %} style="background:#dcfce7"{% endif %}>{{ it.google }}</td>{% endif %}
           {% if job.alef_text %}<td{% if it.best == 'alef' %} style="background:#dcfce7"{% endif %}>{{ it.alef }}</td>{% endif %}
           <td>{{ VN.get(it.best, it.best) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
       {% if an.rules %}<div style="margin-top:12px"><div style="font-weight:700;margin-bottom:4px">הוראות מוצעות למנוע שלנו</div>
@@ -185,7 +190,7 @@
     if(!sync.checked||lock)return;lock=true;var r=src.scrollTop/Math.max(1,src.scrollHeight-src.clientHeight);
     cols.forEach(function(d){if(d!==src)d.scrollTop=r*(d.scrollHeight-d.clientHeight)});requestAnimationFrame(function(){lock=false})})});
   var DATA={{ {'id': job.id, 'name': job.name, 'language': job.language, 'route': job.route, 'options': job.options,
-               'report': job.report, 'analysis': job.analysis, 'v2': job.v2_text, 'v3': job.v3_text, 'alef': job.alef_text,
+               'report': job.report, 'analysis': job.analysis, 'v2': job.v2_text, 'v3': job.v3_text, 'google': job.g_text, 'alef': job.alef_text,
                'v2_seconds': job.v2_seconds, 'v3_seconds': job.v3_seconds}|tojson }};
   function cut(t,n){t=t||'';return t.length>n?t.slice(0,n)+'\n[... קוצר - '+t.length+' תווים בסך הכל]':t}
   function bundle(){
@@ -198,6 +203,7 @@
       else if(r.chunk){L.push('קטע '+r.chunk+': מסלול='+r.route+(r.by_brief?' (לפי התדריך)':'')+' מודל='+(r.model||'')+(r.slow?' +מואט':'')+(r.fallback?' נפל ל-Flash: '+(r.error||''):'')+' מקורות='+(r.refs||[]).join(' | ')+' תוקן='+(r.fixed?'כן':'לא')+' תווים='+(r.chars||'')+(r.resplit?' (חולק מחדש)':'')+' זמן='+r.seconds)}});
     if(DATA.analysis){L.push('','## ניתוח אוטומטי');L.push(JSON.stringify(DATA.analysis,null,1))}
     L.push('','## תמלול v2',cut(DATA.v2,25000),'','## תמלול v3',cut(DATA.v3,25000));
+    if(DATA.google!=null)L.push('','## תמלול מנוע Google (gemini-3.5-transcribe, בלי מילון)',cut(DATA.google,25000));
     if(DATA.alef)L.push('','## תמלול אלף בוט',cut(DATA.alef,25000));
     L.push('','---','תעבור על כל זה ותחליט: מה הבעיות, איפה כל מנוע יותר נכון, ומה לשפר במנוע שלנו.');
     return L.join('\n')}
@@ -266,7 +272,7 @@
   <div style="font-weight:700;margin-bottom:8px">השוואות אחרונות</div>
   <table class="cmp-tbl"><tbody>{% for j in jobs %}{% set jo = j.options or {} %}<tr>
     <td><a href="{{ url_for('admin.transcribe_compare_view', job_id=j.id) }}">#{{ j.id }} · {{ j.name }}</a></td>
-    <td style="font-size:12px;color:var(--text2)">{{ MN.get(jo.model, 'Flash') }}{{ ' + תדריך' if jo.brief }}{{ ' + מואט' if jo.slow }}{{ ' + ניקוי' if jo.clean }}{{ ' + זמנים' if jo.stamps }}</td>
+    <td style="font-size:12px;color:var(--text2)">{{ MN.get(jo.model, 'Flash') }}{{ ' + תדריך' if jo.brief }}{{ ' + מואט' if jo.slow }}{{ ' + ניקוי' if jo.clean }}{{ ' + זמנים' if jo.stamps }}{{ ' + Google' if jo.google }}</td>
     <td>{{ {'running':'⏳ רץ','done':'הסתיים','error':'שגיאה'}.get(j.status, j.status) }}</td>
     <td style="color:var(--text2);font-size:12px">{{ j.created_at.strftime('%d/%m %H:%M') if j.created_at }}</td>
     <td style="white-space:nowrap">{% if j.status != 'running' %}<form method="POST" action="{{ url_for('admin.transcribe_compare_email', job_id=j.id) }}" style="margin:0">

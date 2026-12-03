@@ -655,7 +655,7 @@ def transcribe_chunk(client, gtypes, chunk_bytes, mime_type, language, output_la
 
 # ------------------------------------------------------------------ ניתוח השוואה (כלי ההשוואה במנהל)
 ANALYZE_PROMPT = """You are the quality judge of Hebrew transcription engines. The audio recording is attached, with
-several transcripts of it (v2, v3 - our engines; alef - a competitor). LISTEN to the audio and decide, for every
+several transcripts of it (v2, v3 - our engines; google - Google's dedicated speech-to-text model; alef - a competitor). LISTEN to the audio and decide, for every
 place where the transcripts differ in a meaningful way, what was ACTUALLY SAID and which transcript is right.
 Ignore differences that are only paragraph breaks or trivial punctuation, unless they hurt reading.
 Categories: names (people, rabbis, books, places), pronunciation (Ashkenazi/Chassidic sounds written wrongly),
@@ -666,7 +666,7 @@ Return JSON, all text in Hebrew:
 - verdict: 2-4 sentences - which transcript is best overall and why.
 - scores: for each transcript given: version, errors (number of real errors you found in it), strengths, weaknesses.
 - issues: up to 40 concrete differences, most important first: category, said (what was actually said, by the audio),
-  v2, v3, alef (what each wrote at that place; "" if that transcript is not given), best (v2 / v3 / alef / none).
+  v2, v3, google, alef (what each wrote at that place; "" if that transcript is not given), best (v2 / v3 / google / alef / none).
 - rules: up to 10 concrete instructions to add to OUR transcription prompt so that our engine gets these places right
   next time (general rules, not specific to this recording, unless it is a name/term to add to a glossary).
 Return JSON only."""
@@ -680,8 +680,8 @@ ANALYZE_SCHEMA = {'type': 'OBJECT', 'properties': {
     'issues': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
         'category': {'type': 'STRING', 'enum': ['names', 'pronunciation', 'quotes', 'aramaic_terms', 'wrong_word',
                                                 'missing', 'extra', 'punctuation']},
-        'said': {'type': 'STRING'}, 'v2': {'type': 'STRING'}, 'v3': {'type': 'STRING'}, 'alef': {'type': 'STRING'},
-        'best': {'type': 'STRING', 'enum': ['v2', 'v3', 'alef', 'none']}},
+        'said': {'type': 'STRING'}, 'v2': {'type': 'STRING'}, 'v3': {'type': 'STRING'}, 'google': {'type': 'STRING'},
+        'alef': {'type': 'STRING'}, 'best': {'type': 'STRING', 'enum': ['v2', 'v3', 'google', 'alef', 'none']}},
         'required': ['category', 'said', 'v2', 'v3', 'alef', 'best']}},
     'rules': {'type': 'ARRAY', 'items': {'type': 'STRING'}}},
     'required': ['verdict', 'scores', 'issues', 'rules']}
