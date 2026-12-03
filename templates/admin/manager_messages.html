@@ -223,9 +223,11 @@ function bulkDelete() {
 <script>
 window.msgPlay = function (btn, url) {   // נגן מלא רק כשלוחצים - כדי שהשורות יישארו נמוכות
   var a = document.createElement('audio');
-  a.controls = true; a.autoplay = true; a.src = url;
+  // בלי autoplay כתכונה - אחרת העותק השמור של העמוד (Turbo) מנגן שוב ביציאה/רענון
+  a.controls = true; a.src = url; a.preload = 'auto';
   a.style.cssText = 'height:30px;width:220px;max-width:100%';
   btn.replaceWith(a);
+  a.play().catch(function () {});
 };
 </script>
 {% endblock %}

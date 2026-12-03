@@ -187,9 +187,10 @@
   };
   window.nrPlayCurrent = function () {
     var p = pad(document.getElementById('nrNum').value); if (!p) return;
-    var a = document.createElement('audio'); a.controls = true; a.autoplay = true; a.style.cssText = 'height:34px;vertical-align:middle';
+    var a = document.createElement('audio'); a.controls = true; a.style.cssText = 'height:34px;vertical-align:middle';
     a.src = '{{ url_for("admin.narrator_current", num=0) }}'.replace(/0$/, String(+p));
     var box = document.getElementById('nrCurrentPlayer'); box.innerHTML = ''; box.appendChild(a);
+    a.play().catch(function () {});   // לא autoplay - אחרת העותק השמור של העמוד מנגן שוב
   };
   window.nrBusy = function (f) {
     if (f.querySelector('.nr-num-field') && !f.querySelector('.nr-num-field').value) { alert('יש להקליד קודם מספר הודעה'); return false; }
@@ -230,9 +231,10 @@
     }).then(function () { location.reload(); });
   };
   window.ctPlay = function (btn, num) {
-    var a = document.createElement('audio'); a.controls = true; a.autoplay = true; a.style.cssText = 'height:30px;width:200px;vertical-align:middle';
+    var a = document.createElement('audio'); a.controls = true; a.style.cssText = 'height:30px;width:200px;vertical-align:middle';
     a.src = '{{ url_for("admin.narrator_current", num=0) }}'.replace(/0$/, String(num));
     btn.replaceWith(a);
+    a.play().catch(function () {});
   };
   function ctFilter() {
     var f = window.__ctF || 'all', q = (document.getElementById('ctSearch').value || '').trim();

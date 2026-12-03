@@ -957,6 +957,14 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
   document.addEventListener('change', function () { setTimeout(update, 0); }, true);
   document.addEventListener('click', function () { setTimeout(update, 0); }, true);
   document.addEventListener('turbo:load', update);
+  // לפני שמירת העמוד במטמון של Turbo: עוצרים כל נגן ומורידים autoplay - אחרת העותק השמור
+  // מנגן שוב את ההודעה כשיוצאים מהעמוד, חוזרים אליו או מרעננים
+  document.addEventListener('turbo:before-cache', function () {
+    document.querySelectorAll('audio, video').forEach(function (m) {
+      try { m.pause(); } catch (e) {}
+      m.removeAttribute('autoplay'); m.autoplay = false;
+    });
+  });
   // לפני שמירת העמוד במטמון של Turbo - מחזירים את הסרגל למקומו (אחרת הוא "נתקע" צף בחזרה לעמוד)
   document.addEventListener('turbo:before-cache', function () {
     document.querySelectorAll('[data-bulkbar]').forEach(function (bar) {
