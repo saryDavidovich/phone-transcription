@@ -5053,8 +5053,10 @@ def email_registry():
     hook = request.url_root.rstrip('/').replace('http://', 'https://') + '/api/sendgrid/events/' + ER.webhook_token()
     from models import Settings
     last = Settings.query.filter_by(key='email_registry_last_sync').first()
+    bf = Settings.query.filter_by(key='email_bounce_backfill').first()
     return render_template('admin/email_registry.html', rows=rows[:500], total=len(rows), counts=counts,
-                           all_count=len(all_rows), st=st, q=q, hook=hook, last_sync=last.value if last else '')
+                           all_count=len(all_rows), st=st, q=q, hook=hook, last_sync=last.value if last else '',
+                           backfill_at=bf.value if bf else '')
 
 
 @admin_bp.route('/emails/sync', methods=['POST'])
@@ -5075,6 +5077,25 @@ def email_registry_sync():
             db.session.add(Settings(key='email_registry_last_sync', value=val))
         db.session.commit()
         flash(f'✔ נבדק מול רשימות הדחייה של SendGrid - {n} כתובות סומנו כנדחות')
+    return redirect(url_for('admin.email_registry'))
+
+
+@admin_bp.route('/emails/backfill-notices', methods=['POST'])
+@login_required
+def email_registry_backfill():
+    from services import email_registry as ER
+    from models import Settings
+    made, skipped = ER.backfill_bounce_notices()
+    row = Settings.query.filter_by(key='email_bounce_backfill').first()
+    from zoneinfo import ZoneInfo
+    val = datetime.now(ZoneInfo('Asia/Jerusalem')).strftime('%d/%m/%Y %H:%M')
+    if row:
+        row.value = val
+    else:
+        db.session.add(Settings(key='email_bounce_backfill', value=val))
+    db.session.commit()
+    flash(f'✔ נוצרו {made} הודעות ב"הודעות למנהל" על כתובות שנדחו ועדיין בשימוש'
+          + (f' · {skipped} כתובות דולגו כי הבעלים כבר החליפו לכתובת אחרת' if skipped else ''))
     return redirect(url_for('admin.email_registry'))
 
 

@@ -83,8 +83,8 @@ def _row(email):
     return r
 
 
-def owners_for(email):
-    """הבעלים של כתובת אחת (קל - בלי לאסוף את כל המערכת)."""
+def owners_for(email, current_only=False):
+    """הבעלים של כתובת אחת (קל - בלי לאסוף את כל המערכת). current_only - רק מי שהכתובת עדיין רשומה אצלו."""
     from models import Customer, CustomerPhone, CustomerContact, Institution, EmailAddress
     from app import db
     e = norm(email)
@@ -103,7 +103,7 @@ def owners_for(email):
     for i in Institution.query.filter(db.or_(db.func.lower(Institution.email) == e,
                                              db.func.lower(Institution.notify_email) == e)).all():
         out.append({'type': 'מוסד', 'name': i.name or '', 'phone': getattr(i, 'phone', '') or '', 'customer_id': None})
-    if not out:
+    if not out and not current_only:
         r = EmailAddress.query.filter_by(email=e).first()
         if r and (r.owner_type or r.name):
             out.append({'type': r.owner_type or 'הוסף ידנית', 'name': r.owner_name or r.name or '',
@@ -140,6 +140,23 @@ def notify_bounce(email):
     except Exception as ex:
         db.session.rollback()
         log.warning(f'email bounce notice failed for {email}: {ex}')
+
+
+def backfill_bounce_notices():
+    """פעם אחת: הודעה למנהל על כל כתובת שנדחתה ועדיין בשימוש (הלקוח לא החליף לכתובת אחרת).
+    כתובות שירדו מהמערכת - מדלגים. מחזיר (כמה הודעות נוצרו, כמה דולגו כי הוחלפו/הוסרו)."""
+    from models import EmailAddress, ManagerMessage
+    from app import db
+    made = skipped = 0
+    for r in EmailAddress.query.filter_by(status='bounced').all():
+        if not owners_for(r.email, current_only=True) and not r.manual:
+            skipped += 1                       # הבעלים כבר החליף כתובת / הכתובת הוסרה - אין מה לטפל
+            continue
+        before = ManagerMessage.query.filter_by(source='email_bounce', email=r.email).count()
+        notify_bounce(r.email)
+        if ManagerMessage.query.filter_by(source='email_bounce', email=r.email).count() > before:
+            made += 1
+    return made, skipped
 
 
 def apply_events(events):

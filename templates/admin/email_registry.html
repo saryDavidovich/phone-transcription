@@ -36,6 +36,10 @@ details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } 
     <button class="btn btn-ghost" title="מושך מ-SendGrid את רשימות הכתובות שהחזירו / נחסמו / לא תקינות / סימנו כספאם - גם מהעבר">🔄 בדיקת כתובות קיימות מול SendGrid</button>
   </form>
   {% if last_sync %}<span class="mut" style="font-size:12px">נבדק לאחרונה: {{ last_sync }}</span>{% endif %}
+  <form method="POST" action="{{ url_for('admin.email_registry_backfill') }}" onsubmit="return confirm('ליצור הודעה ב&quot;הודעות למנהל&quot; על כל כתובת שנדחתה ועדיין בשימוש? (כדאי ללחוץ קודם על הבדיקה מול SendGrid)')">
+    <button class="btn btn-ghost" title="פעם אחת: כל הכתובות שנדחו בעבר ועדיין רשומות אצל הלקוח - יעלו כהודעות לטיפול. כתובות שהלקוח כבר החליף - לא">📨 העלאת כל הדחויים להודעות למנהל</button>
+  </form>
+  {% if backfill_at %}<span class="mut" style="font-size:12px">הועלו: {{ backfill_at }}</span>{% endif %}
 </div>
 
 <details class="er-card" {{ 'open' if not all_count }}>
