@@ -5481,3 +5481,54 @@ def customer_calls(id):
                            total_seconds=agg[0] or 0, first_at=agg[1], last_at=agg[2], timed=agg[3] or 0, recs=recs,
                            show_all=show_all, multi=multi)
 
+
+# ───────────────────────── ייבוא שיחות מיומני ימות ─────────────────────────
+
+@admin_bp.route('/calls-import')
+@login_required
+def calls_import():
+    """השלמת יומן השיחות מימות: רשימת קבצי יומן -> תצוגה מקדימה (איך הכלי הבין את השורות) -> ייבוא."""
+    from services import yemot_calls_import as YI
+    path = request.args.get('path') or '/Log'
+    if not re.fullmatch(r'/[\w\-/. ]*', path):
+        path = '/Log'
+    f = request.args.get('file') or ''
+    pv = err = None
+    dirs, files, lerr = YI.list_dir(path)
+    if f and re.fullmatch(r'[\w\-. ]+', f):
+        try:
+            pv = YI.preview(f'{path.rstrip("/")}/{f}')
+        except Exception as e:
+            err = f'קריאת הקובץ נכשלה: {type(e).__name__}: {str(e)[:200]}'
+    return render_template('admin/calls_import.html', path=path, dirs=dirs, files=files, list_err=lerr,
+                           file=f, pv=pv, err=err)
+
+
+@admin_bp.route('/calls-import/run', methods=['POST'])
+@login_required
+def calls_import_run():
+    from services import yemot_calls_import as YI
+    path = request.form.get('path') or ''
+    if not re.fullmatch(r'/[\w\-/. ]+', path):
+        flash('⚠ קובץ לא תקין')
+        return redirect(url_for('admin.calls_import'))
+    def day(v):
+        try:
+            return datetime.strptime(v, '%Y-%m-%d')
+        except (TypeError, ValueError):
+            return None
+    since = day(request.form.get('since'))
+    until = day(request.form.get('until'))
+    if until:
+        until = until + timedelta(days=1) - timedelta(seconds=1)
+    try:
+        added, existed, bad = YI.import_file(path, since, until)
+    except Exception as e:
+        db.session.rollback()
+        flash(f'⚠ הייבוא נכשל: {type(e).__name__}: {str(e)[:200]}')
+        return redirect(url_for('admin.calls_import'))
+    flash(f'✔ יובאו {added} שיחות' + (f' · {existed} כבר היו (לא נכפלו)' if existed else '')
+          + (f' · {bad} שורות לא הובנו' if bad else ''))
+    d, _, fname = path.rpartition('/')
+    return redirect(url_for('admin.calls_import', path=d or '/', file=fname))
+

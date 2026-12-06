@@ -1,0 +1,60 @@
+{% extends 'admin/base.html' %}
+{% block title %}ייבוא שיחות מימות{% endblock %}
+{% block page_title %}📥 ייבוא שיחות מימות המשיח{% endblock %}
+{% block content %}
+<style>
+.ci-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:14px }
+.ci-files a { display:flex; justify-content:space-between; gap:10px; padding:6px 10px; border-bottom:1px solid var(--border); text-decoration:none; color:inherit; font-size:13.5px }
+.ci-files a:hover, .ci-files a.on { background:var(--surface2) } .ci-files .mut, .mut { color:var(--text3); font-size:12px }
+table.ci-t { width:100%; border-collapse:collapse; font-size:12.5px } .ci-t th, .ci-t td { padding:5px 8px; border-bottom:1px solid var(--border); text-align:right; vertical-align:top }
+.ci-t th { color:var(--text3) } .ok { color:#16a34a } .bad { color:#dc2626 }
+pre.ci-raw { direction:ltr; text-align:left; background:var(--surface2); border-radius:8px; padding:8px; font-size:11.5px; white-space:pre-wrap; word-break:break-all; max-height:160px; overflow:auto }
+</style>
+<div class="ci-card" style="font-size:13.5px">
+  שרת הטלפון לא דיווח על שיחות מ-21/07/2026 ועד התיקון. כאן אפשר להשלים את החוסר מהיומנים שימות שומרים.
+  <b>שלבים:</b> בוחרים קובץ יומן ← בודקים בתצוגה המקדימה שהטלפון, התאריך, השעה והמשך הובנו נכון ← ייבוא.
+  שיחה שכבר קיימת לא נכפלת.
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px" class="ci-grid">
+  <div class="ci-card ci-files">
+    <div style="font-weight:700;margin-bottom:6px">📁 <span dir="ltr">ivr2:{{ path }}</span></div>
+    {% if list_err %}<div class="bad" style="font-size:13px">{{ list_err }}</div>{% endif %}
+    {% if path != '/' %}<a href="{{ url_for('admin.calls_import', path=(path.rsplit('/', 1)[0] or '/')) }}">⬆ תיקייה למעלה</a>{% endif %}
+    {% for d in dirs %}<a href="{{ url_for('admin.calls_import', path=(path.rstrip('/') ~ '/' ~ d)) }}">📁 {{ d }}</a>{% endfor %}
+    {% for f in files %}<a class="{{ 'on' if f.name == file }}" href="{{ url_for('admin.calls_import', path=path, file=f.name) }}"><span dir="ltr">{{ f.name }}</span><span class="mut">{{ f.size }}</span></a>
+    {% else %}{% if not list_err %}<div class="mut" style="padding:6px">אין קבצים בתיקייה</div>{% endif %}{% endfor %}
+  </div>
+  <div>
+  {% if err %}<div class="ci-card bad">{{ err }}</div>{% endif %}
+  {% if pv %}
+    <div class="ci-card">
+      <div style="font-weight:700"><span dir="ltr">{{ pv.path }}</span></div>
+      <div style="font-size:13px;margin-top:4px">{{ pv.rows }} רשומות · <span class="{{ 'ok' if pv.ok else 'bad' }}">{{ pv.ok }} הובנו כשיחה (טלפון + תאריך ושעה)</span></div>
+      <div class="mut" style="margin-top:4px">שדות בקובץ: <span dir="ltr">{{ pv.fields|join(', ') }}</span></div>
+      <div style="overflow-x:auto;margin-top:10px"><table class="ci-t no-fit">
+        <thead><tr><th>השורה בקובץ</th><th>טלפון</th><th>תאריך ושעה</th><th>משך</th></tr></thead>
+        <tbody>{% for raw, u in pv.sample %}<tr>
+          <td dir="ltr" style="text-align:left;font-size:11.5px;color:var(--text2)">{% for k, v in raw.items() %}{{ k }}={{ v }}{{ ' · ' if not loop.last }}{% endfor %}</td>
+          {% if u %}<td dir="ltr">{{ u.phone }}</td><td>{{ u.started_il.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ u.seconds if u.seconds is not none else '—' }}{{ ' שנ׳' if u.seconds is not none }}</td>
+          {% else %}<td colspan="3" class="bad">לא הובנה</td>{% endif %}
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% if not pv.rows %}<div style="margin-top:8px;font-size:13px">הקובץ לא בפורמט של רשומות. תחילת הקובץ:</div><pre class="ci-raw">{{ pv.raw_head }}</pre>{% endif %}
+    </div>
+    {% if pv.ok %}
+    <form class="ci-card" method="POST" action="{{ url_for('admin.calls_import_run') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ מייבא...'">
+      <input type="hidden" name="path" value="{{ pv.path }}">
+      <div style="font-weight:700;margin-bottom:6px">ייבוא</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;font-size:13px">
+        <label>מתאריך<br><input type="date" name="since" value="2026-07-21"></label>
+        <label>עד תאריך (כולל)<br><input type="date" name="until"></label>
+        <button class="btn btn-primary">📥 ייבוא השיחות</button>
+      </div>
+      <div class="mut" style="margin-top:6px">ברירת המחדל: רק מ-21/07/2026 (התקופה שחסרה). שיחה שכבר קיימת - לא נכפלת. שורות שלא הובנו - מדלגים.</div>
+    </form>
+    {% else %}<div class="ci-card mut" style="font-size:13px">אם הקובץ לא הובן - שלח לי צילום של השדות והשורות למעלה, ואתאים את הכלי לפורמט.</div>{% endif %}
+  {% elif not err %}<div class="ci-card mut" style="font-size:13.5px">בחר קובץ יומן מהרשימה (בדרך כלל בתיקייה Log, קבצים לפי חודשים).</div>{% endif %}
+  </div>
+</div>
+<style>@media (max-width:900px) { .ci-grid { grid-template-columns:minmax(0,1fr) !important } }</style>
+{% endblock %}

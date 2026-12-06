@@ -2,6 +2,7 @@
 {% block title %}דוח שיחות{% endblock %}
 {% block page_title %}דוח שיחות - פילוח לפי תאריכים{% endblock %}
 {% block content %}
+<div style="margin-bottom:10px"><a href="{{ url_for('admin.calls_import') }}" class="btn btn-ghost" style="font-size:12.5px" title="השלמת שיחות שלא נרשמו (מ-21/07/2026) מתוך היומנים של ימות">📥 ייבוא שיחות מימות</a></div>
 <div class="table-card" style="margin-bottom:20px">
   <div class="table-header"><span class="table-title">📞 ייצוא דוח שיחות (שעון ישראל)</span></div>
   <form method="get" action="{{ url_for('admin.calls_report_export') }}"
