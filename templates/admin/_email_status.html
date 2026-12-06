@@ -1,13 +1,13 @@
-{# תווית מצב מסירה ליד כתובת מייל (מרשם הכתובות - אישורי SendGrid): ✔ אומתה / ✗ נדחתה / טרם אומתה #}
+{# סימון מצב מסירה ליד כתובת מייל (מרשם הכתובות - אישורי SendGrid): רק סמל; בריחוף - ההסבר בעברית #}
 {% macro email_status(e) -%}
 {%- set r = email_reg(e) -%}
 {%- if r -%}
 {%- if r.status == 'delivered' -%}
-<span class="em-st ok" title="SendGrid אישר שמייל נמסר לכתובת הזו · {{ r.delivered_count or 0 }} מיילים נמסרו{% if r.last_delivered_at %} · אחרון: {{ r.last_delivered_at | il_time('%d/%m/%Y %H:%M') }}{% endif %}">✔ אומתה{% if r.last_delivered_at %} · נמסר {{ r.last_delivered_at | il_time('%d/%m') }}{% endif %}</span>
+<span class="em-st ok" title="✔ הכתובת אומתה - SendGrid אישר שמייל נמסר אליה{% if r.last_delivered_at %}&#10;מסירה אחרונה: {{ r.last_delivered_at | il_time('%d/%m/%Y %H:%M') }}{% endif %}&#10;מיילים שנמסרו: {{ r.delivered_count or 0 }}">✔</span>
 {%- elif r.status == 'bounced' -%}
-<span class="em-st bad" title="מיילים לכתובת הזו לא מגיעים · {{ r.bounce_reason or '' }}{% if r.last_event_at %} · {{ r.last_event_at | il_time('%d/%m/%Y') }}{% endif %}">✗ נדחתה{% if r.bounce_reason %}: {{ r.bounce_reason[:60] }}{% endif %}</span>
+<span class="em-st bad" title="✗ מיילים לכתובת הזו לא מגיעים&#10;{{ r.reason_he }}{% if r.last_event_at %}&#10;מתאריך: {{ r.last_event_at | il_time('%d/%m/%Y') }}{% endif %}{% if r.bounce_reason %}&#10;(הודעת השרת: {{ r.bounce_reason[:120] }}){% endif %}">✗</span>
 {%- else -%}
-<span class="em-st unk" title="עוד לא התקבל מ-SendGrid אישור שמייל נמסר לכתובת הזו (יתעדכן במייל הבא שיישלח אליה){% if r.sent_before %} · נשלח אליה מייל בעבר{% endif %}">טרם אומתה</span>
+<span class="em-st unk" title="טרם אומתה - עוד לא התקבל אישור שמייל נמסר לכתובת הזו&#10;יתעדכן אוטומטית במייל הבא שיישלח אליה{% if r.sent_before %}&#10;(נשלח אליה מייל בעבר, לפני שהמעקב התחיל){% endif %}">?</span>
 {%- endif -%}
 {%- endif -%}
 {%- endmacro %}

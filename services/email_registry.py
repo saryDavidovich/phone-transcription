@@ -16,6 +16,41 @@ BAD_EVENTS = {'bounce', 'dropped', 'blocked'}
 STATUS_NAME = {'delivered': 'אומתה - מייל נמסר', 'bounced': 'נדחתה', 'unknown': 'טרם אומתה'}
 
 
+# סיבות דחייה נפוצות (קודי SMTP והודעות של SendGrid) -> הסבר בעברית. הראשון שמתאים קובע.
+_REASONS = [
+    (r'unsubscrib', 'הנמען הסיר את עצמו מקבלת מיילים'),
+    (r'spam ?report|סימן כספאם', 'הנמען סימן מייל קודם כספאם - SendGrid לא שולח אליו יותר'),
+    (r'bounced address|previously bounced', 'הכתובת כבר נדחתה בעבר - SendGrid לא שולח אליה יותר (צריך לתקן את הכתובת)'),
+    (r'invalid|לא תקינה|syntax', 'הכתובת כתובה בצורה לא תקינה (כנראה טעות הקלדה)'),
+    (r'5\.1\.1|user unknown|unknown user|no such user|does not exist|doesn.t exist|not exist|recipient.*(rejected|unknown|not found)|'
+     r'address rejected|mailbox not found|no mailbox|invalid recipient|nosuchuser|account.*(not found|does not)',
+     'כתובת המייל לא קיימת - אין תיבת דואר כזו (כנראה טעות בשם שלפני @)'),
+    (r'5\.1\.2|host.*not found|domain.*(not found|does not exist)|no mx|nxdomain|unrouteable|bad destination',
+     'הדומיין לא קיים - החלק שאחרי @ שגוי (למשל gmial במקום gmail)'),
+    (r'5\.2\.2|mailbox full|quota|over ?quota|insufficient storage|552',
+     'תיבת הדואר של הנמען מלאה - מיילים לא נכנסים עד שיפנה מקום'),
+    (r'disabled|inactive|suspended|deactivated|5\.2\.1|mailbox unavailable|mailbox is unavailable',
+     'תיבת הדואר לא זמינה - לא קיימת או מושבתת'),
+    (r'5\.7\.|spam|blocked|blacklist|block list|policy|reputation|not accepted|denied|נחסם',
+     'שרת הדואר של הנמען חסם את המייל (סינון ספאם או מדיניות של השרת)'),
+    (r'\b4\d\d\b|4\.\d\.\d|try again|temporar|deferred',
+     'תקלה זמנית אצל שרת הנמען - ייתכן שיסתדר מעצמו'),
+    (r'bounce|החזיר|554|550|rejected', 'שרת הנמען דחה את המייל'),
+]
+
+
+def reason_he(reason):
+    """סיבת דחייה (באנגלית, מ-SendGrid) -> הסבר קצר בעברית."""
+    t = (reason or '').strip()
+    if not t:
+        return ''
+    low = t.lower()
+    for pat, he in _REASONS:
+        if re.search(pat, low):
+            return he
+    return 'המייל לא נמסר'
+
+
 def norm(e):
     e = (e or '').strip().lower()
     return e if EMAIL_RE.match(e) else ''
@@ -320,6 +355,7 @@ def rows(status=None, q=''):
                     'name': r.owner_name or '', 'phone': r.owner_phone or '', 'customer_id': r.owner_customer_id}]
         own = own or [{'type': 'לא נמצא במערכת (רק ב-SendGrid)', 'name': '', 'phone': '', 'customer_id': None}]
         line = {'email': email, 'status': st, 'status_name': STATUS_NAME.get(st, st),
+                'reason_he': reason_he(r.bounce_reason) if r and st == 'bounced' else '',
                 'delivered_count': (r.delivered_count or 0) if r else 0,
                 'last_delivered_at': r.last_delivered_at if r else None,
                 'bounce_reason': (r.bounce_reason or '') if r else '',

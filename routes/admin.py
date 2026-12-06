@@ -58,6 +58,7 @@ def inject_email_reg():
                 sent = db.session.query(OutgoingEmail.id).filter(func.lower(OutgoingEmail.to_email) == e,
                                                                  OutgoingEmail.status == 'sent').first() is not None
                 g._email_reg[e] = {'status': r.status if r else 'unknown', 'delivered_count': r.delivered_count if r else 0,
+                                   'reason_he': ER.reason_he(r.bounce_reason) if r and r.status == 'bounced' else '',
                                    'last_delivered_at': r.last_delivered_at if r else None,
                                    'bounce_reason': r.bounce_reason if r else '', 'last_event_at': r.last_event_at if r else None,
                                    'sent_before': sent}
@@ -5085,7 +5086,8 @@ def email_registry_export():
     from services import email_registry as ER
     all_rows = ER.rows()
     wb = openpyxl.Workbook()
-    head = ['כתובת מייל', 'שם', 'טלפון', 'סוג', 'מצב', 'מיילים שנמסרו', 'מסירה אחרונה', 'נשלח בעבר (לפני המעקב)', 'סיבת דחייה']
+    head = ['כתובת מייל', 'שם', 'טלפון', 'סוג', 'מצב', 'מיילים שנמסרו', 'מסירה אחרונה', 'נשלח בעבר (לפני המעקב)', 'סיבת דחייה',
+            'הודעת השרת (מקור)']
     sheets = [('אומתו - מייל נמסר', 'delivered', '16A34A'), ('טרם אומתו', 'unknown', '64748B'), ('נדחו', 'bounced', 'DC2626')]
     first = True
     for title, st, color in sheets:
@@ -5102,7 +5104,7 @@ def email_registry_export():
             for o in r['owners']:          # שורה לכל בעלים (כתובת אחת יכולה להיות של כמה לקוחות)
                 ws.append([r['email'], o['name'], o['phone'], o['type'], r['status_name'], r['delivered_count'],
                            r['last_delivered_at'].strftime('%d/%m/%Y') if r['last_delivered_at'] else '',
-                           'כן' if r['sent_before'] else '', r['bounce_reason']])
+                           'כן' if r['sent_before'] else '', r['reason_he'], r['bounce_reason']])
         for col in ws.columns:
             ws.column_dimensions[col[0].column_letter].width = max(10, min(45, max(len(str(c.value or '')) for c in col) + 2))
     out = io.BytesIO()

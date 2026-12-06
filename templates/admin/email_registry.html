@@ -82,7 +82,7 @@ details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } 
             {% if o.phone and o.name %}<span class="mut" dir="ltr">{{ o.phone }}</span>{% endif %} <span class="mut" style="font-size:11.5px">· {{ o.type }}</span></div>{% endfor %}</td>
         <td>{{ r.delivered_count or '' }}</td>
         <td>{{ r.last_delivered_at | il_time('%d/%m/%Y') if r.last_delivered_at else '' }}</td>
-        <td class="mut" style="font-size:12px">{{ r.bounce_reason }}{% if r.status == 'unknown' and r.sent_before %}נשלח אליה מייל בעבר (לפני המעקב){% endif %}
+        <td class="mut" style="font-size:12px"{% if r.bounce_reason %} title="הודעת השרת: {{ r.bounce_reason }}"{% endif %}>{{ r.reason_he }}{% if r.status == 'unknown' and r.sent_before %}נשלח אליה מייל בעבר (לפני המעקב){% endif %}
           {% if r.manual %}<form method="POST" action="{{ url_for('admin.email_registry_remove_manual', email=r.email) }}" style="display:inline" onsubmit="return confirm('להסיר את הכתובת שנוספה ידנית?')"><button style="border:0;background:none;color:var(--text3);cursor:pointer;font-size:12px" title="הסרה">✕ הסרה</button></form>{% endif %}</td>
       </tr>
     {% else %}<tr><td colspan="6" class="mut">אין כתובות</td></tr>{% endfor %}
