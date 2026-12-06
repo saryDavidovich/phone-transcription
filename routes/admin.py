@@ -5002,3 +5002,79 @@ def ads_export():
     return send_file(out, as_attachment=True, download_name=f'ads_{data["from"]}_{data["to"]}.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
+
+# ───────────────────────── מרשם כתובות מייל ─────────────────────────
+
+@admin_bp.route('/emails')
+@login_required
+def email_registry():
+    from services import email_registry as ER
+    st = request.args.get('status') or ''
+    q = (request.args.get('q') or '').strip()
+    all_rows = ER.rows()
+    counts = {k: sum(1 for r in all_rows if r['status'] == k) for k in ('delivered', 'unknown', 'bounced')}
+    rows = [r for r in all_rows if (not st or r['status'] == st)]
+    if q:
+        rows = [r for r in rows if q.lower() in (r['email'] + ' ' + ' '.join(o['name'] + ' ' + o['phone'] for o in r['owners'])).lower()]
+    hook = request.url_root.rstrip('/').replace('http://', 'https://') + '/api/sendgrid/events/' + ER.webhook_token()
+    from models import Settings
+    last = Settings.query.filter_by(key='email_registry_last_sync').first()
+    return render_template('admin/email_registry.html', rows=rows[:500], total=len(rows), counts=counts,
+                           all_count=len(all_rows), st=st, q=q, hook=hook, last_sync=last.value if last else '')
+
+
+@admin_bp.route('/emails/sync', methods=['POST'])
+@login_required
+def email_registry_sync():
+    from services import email_registry as ER
+    from models import Settings
+    n, err = ER.sync_suppressions()
+    if err:
+        flash(f'⚠ הבדיקה מול SendGrid לא הושלמה: {err}' + (f' (עודכנו {n} לפני התקלה)' if n else ''))
+    else:
+        row = Settings.query.filter_by(key='email_registry_last_sync').first()
+        from zoneinfo import ZoneInfo
+        val = datetime.now(ZoneInfo('Asia/Jerusalem')).strftime('%d/%m/%Y %H:%M')
+        if row:
+            row.value = val
+        else:
+            db.session.add(Settings(key='email_registry_last_sync', value=val))
+        db.session.commit()
+        flash(f'✔ נבדק מול רשימות הדחייה של SendGrid - {n} כתובות סומנו כנדחות')
+    return redirect(url_for('admin.email_registry'))
+
+
+@admin_bp.route('/emails/export')
+@login_required
+def email_registry_export():
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from services import email_registry as ER
+    all_rows = ER.rows()
+    wb = openpyxl.Workbook()
+    head = ['כתובת מייל', 'שם', 'טלפון', 'סוג', 'מצב', 'מיילים שנמסרו', 'מסירה אחרונה', 'נשלח בעבר (לפני המעקב)', 'סיבת דחייה']
+    sheets = [('אומתו - מייל נמסר', 'delivered', '16A34A'), ('טרם אומתו', 'unknown', '64748B'), ('נדחו', 'bounced', 'DC2626')]
+    first = True
+    for title, st, color in sheets:
+        ws = wb.active if first else wb.create_sheet()
+        first = False
+        ws.title = title
+        ws.sheet_view.rightToLeft = True
+        ws.append(head)
+        for cell in ws[1]:
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill(start_color=color, end_color=color, fill_type='solid')
+            cell.alignment = Alignment(horizontal='center')
+        for r in (x for x in all_rows if x['status'] == st):
+            for o in r['owners']:          # שורה לכל בעלים (כתובת אחת יכולה להיות של כמה לקוחות)
+                ws.append([r['email'], o['name'], o['phone'], o['type'], r['status_name'], r['delivered_count'],
+                           r['last_delivered_at'].strftime('%d/%m/%Y') if r['last_delivered_at'] else '',
+                           'כן' if r['sent_before'] else '', r['bounce_reason']])
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = max(10, min(45, max(len(str(c.value or '')) for c in col) + 2))
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name=f'emails_{datetime.utcnow():%Y-%m-%d}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+

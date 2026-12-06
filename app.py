@@ -104,6 +104,8 @@ def create_app():
     app.register_blueprint(payment_bp, url_prefix='/payment')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(email_bp, url_prefix='/api')
+    from routes.email_events import email_events_bp
+    app.register_blueprint(email_events_bp, url_prefix='/api')
     app.register_blueprint(institution_bp, url_prefix='/institution')
     app.register_blueprint(institution_billing_bp)
     app.register_blueprint(institution_transcribe_bp)

@@ -989,6 +989,22 @@ class AdminTask(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class EmailAddress(db.Model):
+    """מרשם כתובות המייל: האם מייל באמת נמסר לכתובת (אישור מסירה מ-SendGrid), או נדחה.
+    הכתובות עצמן נאספות מכל המערכת (לקוחות, טלפונים נוספים, אנשי קשר, מוסדות) - services/email_registry.py"""
+    __tablename__ = 'email_addresses'
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(200), nullable=False, unique=True, index=True)   # תמיד באותיות קטנות
+    status = db.Column(db.String(12), nullable=False, default='unknown')       # delivered / bounced / unknown
+    delivered_count = db.Column(db.Integer, default=0)
+    first_delivered_at = db.Column(db.DateTime)
+    last_delivered_at = db.Column(db.DateTime)
+    last_event = db.Column(db.String(20))
+    last_event_at = db.Column(db.DateTime)
+    bounce_reason = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class AdminTaskLink(db.Model):
     """הודעה (מכל סוג) שצורפה למשימה. משימה אחת יכולה לרכז כמה הודעות וכמה לקוחות -
     למשל כמה לקוחות שביקשו אותו פיתוח, וצריך לחזור לכולם כשהוא מוכן."""

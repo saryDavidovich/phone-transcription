@@ -1,0 +1,77 @@
+{% extends 'admin/base.html' %}
+{% block title %}כתובות מייל{% endblock %}
+{% block page_title %}✉ כתובות מייל{% endblock %}
+{% block content %}
+<style>
+.er-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px }
+.er-kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; text-decoration:none; color:inherit }
+.er-kpi.on { border-color:var(--accent) } .er-kpi .v { font-size:24px; font-weight:800 } .er-kpi .l { font-size:12.5px; color:var(--text2) }
+.er-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:14px }
+.er-hook { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px }
+.er-hook code { direction:ltr; unicode-bidi:isolate; background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:5px 9px; font-size:12px; word-break:break-all; max-width:100% }
+.er-st { font-size:11.5px; padding:2px 8px; border-radius:9px; white-space:nowrap; font-weight:600 }
+.er-st.delivered { background:rgba(22,163,74,.15); color:#16a34a } .er-st.unknown { background:var(--surface2); color:var(--text2) }
+.er-st.bounced { background:rgba(220,38,38,.14); color:#dc2626 }
+table.er-t { width:100%; border-collapse:collapse; font-size:13px } table.er-t th { text-align:right; color:var(--text3); font-weight:600; padding:7px 8px; border-bottom:1px solid var(--border) }
+table.er-t td { padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top }
+.er-t .em { direction:ltr; unicode-bidi:isolate; font-family:monospace; font-size:12.5px } .mut { color:var(--text3) }
+details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } details.er-help ol { font-size:13px; line-height:1.8; margin:6px 0 0; padding-inline-start:20px }
+</style>
+
+<div class="er-kpis">
+  <a class="er-kpi {{ 'on' if st == 'delivered' }}" href="?status=delivered"><div class="l">✔ אומתו - מייל נמסר בפועל</div><div class="v" style="color:#16a34a">{{ counts.delivered }}</div></a>
+  <a class="er-kpi {{ 'on' if st == 'unknown' }}" href="?status=unknown"><div class="l">טרם אומתו (עוד לא קיבלו מייל מאז שהמעקב התחיל)</div><div class="v">{{ counts.unknown }}</div></a>
+  <a class="er-kpi {{ 'on' if st == 'bounced' }}" href="?status=bounced"><div class="l">✗ נדחו (כתובת שגויה / חסומה)</div><div class="v" style="color:#dc2626">{{ counts.bounced }}</div></a>
+  <a class="er-kpi {{ 'on' if not st }}" href="?"><div class="l">כל הכתובות</div><div class="v">{{ all_count }}</div></a>
+</div>
+
+<div class="er-card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <a class="btn btn-primary" data-turbo="false" href="{{ url_for('admin.email_registry_export') }}">⬇ ייצוא לאקסל</a>
+  <span class="mut" style="font-size:12.5px">שלושה גיליונות: אומתו · טרם אומתו · נדחו - כל כתובת עם השם, הטלפון ומי היא (לקוח, איש קשר, מוסד...)</span>
+  <span style="flex:1"></span>
+  <form method="POST" action="{{ url_for('admin.email_registry_sync') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ בודק...'">
+    <button class="btn btn-ghost" title="מושך מ-SendGrid את רשימות הכתובות שהחזירו / נחסמו / לא תקינות / סימנו כספאם - גם מהעבר">🔄 בדיקת כתובות קיימות מול SendGrid</button>
+  </form>
+  {% if last_sync %}<span class="mut" style="font-size:12px">נבדק לאחרונה: {{ last_sync }}</span>{% endif %}
+</div>
+
+<div class="er-card">
+  <b>אישורי המסירה מ-SendGrid</b>
+  <div class="mut" style="font-size:12.5px;margin-top:3px">כתובת "אומתה" רק כש-SendGrid מדווח שמייל (ברוכים הבאים, תמלול או כל מייל אחר) נמסר אליה. בשביל זה צריך להגדיר פעם אחת ב-SendGrid את הכתובת הזו:</div>
+  <div class="er-hook"><code id="erHook">{{ hook }}</code><button type="button" class="btn btn-ghost" style="font-size:12px;padding:4px 10px" onclick="navigator.clipboard.writeText(document.getElementById('erHook').textContent).then(()=>{this.textContent='הועתק ✓'})">העתקה</button></div>
+  <details class="er-help" style="margin-top:8px"><summary>איך מגדירים ב-SendGrid (פעם אחת, כ-2 דקות)</summary>
+    <ol>
+      <li>נכנסים ל-SendGrid ← Settings ← Mail Settings ← <b>Event Webhook</b> (או Webhook Settings ← Event Webhooks) ← Create new webhook.</li>
+      <li>ב-Post URL מדביקים את הכתובת שלמעלה.</li>
+      <li>מסמנים את האירועים: <b>Delivered</b>, <b>Bounced</b>, <b>Dropped</b>, <b>Blocked</b> (אפשר גם Opened).</li>
+      <li>מפעילים (Enabled) ושומרים. אפשר ללחוץ "Test Integration" - בדיקה לא משנה כלום אצלנו.</li>
+    </ol>
+    <div class="mut" style="font-size:12px;margin-top:4px">הכתובת כוללת קוד סודי - בלעדיו השרת דוחה את הבקשה. לא לשתף אותה.</div>
+  </details>
+</div>
+
+<div class="er-card">
+  <form method="get" style="display:flex;gap:8px;margin-bottom:10px">
+    {% if st %}<input type="hidden" name="status" value="{{ st }}">{% endif %}
+    <input name="q" value="{{ q }}" placeholder="חיפוש מייל / שם / טלפון" style="flex:1;max-width:320px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+    <button class="btn btn-ghost">חיפוש</button>
+  </form>
+  <div style="overflow-x:auto"><table class="er-t no-fit">
+    <thead><tr><th>כתובת</th><th>מצב</th><th>שייכת ל</th><th>נמסרו</th><th>מסירה אחרונה</th><th>הערה</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="em">{{ r.email }}</td>
+        <td><span class="er-st {{ r.status }}">{{ r.status_name }}</span></td>
+        <td>{% for o in r.owners %}<div>{% if o.customer_id %}<a href="/admin/customers/{{ o.customer_id }}">{{ o.name or o.phone or 'לקוח' }}</a>{% else %}{{ o.name }}{% endif %}
+            {% if o.phone and o.name %}<span class="mut" dir="ltr">{{ o.phone }}</span>{% endif %} <span class="mut" style="font-size:11.5px">· {{ o.type }}</span></div>{% endfor %}</td>
+        <td>{{ r.delivered_count or '' }}</td>
+        <td>{{ r.last_delivered_at | il_time('%d/%m/%Y') if r.last_delivered_at else '' }}</td>
+        <td class="mut" style="font-size:12px">{{ r.bounce_reason }}{% if r.status == 'unknown' and r.sent_before %}נשלח אליה מייל בעבר (לפני המעקב){% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="6" class="mut">אין כתובות</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if total > 500 %}<div class="mut" style="font-size:12px;margin-top:8px">מוצגות 500 מתוך {{ total }} - כל הרשימה בייצוא לאקסל</div>{% endif %}
+</div>
+{% endblock %}
