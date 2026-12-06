@@ -1152,6 +1152,11 @@ def delete_customer(id):
     Transaction.query.filter_by(customer_id=id).delete()
     Recording.query.filter_by(customer_id=id).delete()
     OcrResult.query.filter_by(customer_id=id).delete()
+    # טלפונים נוספים ואנשי קשר - דרך session.delete, כדי שהמיילים שלהם יישמרו קודם במרשם הכתובות
+    from models import CustomerPhone, CustomerContact
+    for sub in CustomerPhone.query.filter_by(customer_id=id).all() + CustomerContact.query.filter_by(customer_id=id).all():
+        db.session.delete(sub)
+    db.session.flush()
     db.session.delete(customer)
     db.session.commit()
     flash(f'לקוח {customer.phone} נמחק בהצלחה')

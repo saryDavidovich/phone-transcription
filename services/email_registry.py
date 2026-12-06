@@ -188,12 +188,123 @@ def add_manual(email, name='', phone='', note=''):
     return r, None
 
 
+def _snapshot(r, owner, now):
+    r.owner_type = (owner.get('type') or '')[:60] or r.owner_type
+    r.owner_name = (owner.get('name') or '')[:200] or r.owner_name
+    r.owner_phone = (owner.get('phone') or '')[:40] or r.owner_phone
+    r.owner_customer_id = owner.get('customer_id') or r.owner_customer_id
+    r.last_seen_at = now
+
+
+def remember_all(owners=None):
+    """כל כתובת שקיימת עכשיו במערכת נשמרת במרשם עם הבעלים שלה. כתובת שירדה מהמערכת (לקוח מחק/החליף
+    מייל, לקוח נמחק) לא נמחקת מהרשימה לעולם - רק מסומנת מתי ירדה, והבעלים האחרון נשאר."""
+    from models import EmailAddress
+    from app import db
+    owners = owners if owners is not None else collect()
+    now = datetime.utcnow()
+    reg = {r.email: r for r in EmailAddress.query.all()}
+    for email, own in owners.items():
+        r = reg.get(email)
+        if not r:
+            r = EmailAddress(email=email, status='unknown', delivered_count=0)
+            db.session.add(r)
+            reg[email] = r
+        _snapshot(r, own[0], now)
+        r.removed_at = None
+    for email, r in reg.items():
+        if email not in owners and r.owner_type and not r.removed_at:
+            r.removed_at = now
+    db.session.commit()
+    return reg
+
+
+def _owner_of(obj):
+    """בעלים של כתובת לפי האובייקט שממנו היא יורדת (לפני המחיקה/השינוי)."""
+    from models import Customer, CustomerPhone, CustomerContact, Institution
+    if isinstance(obj, Customer):
+        return {'type': 'תלמיד מוסד' if obj.institution_id else 'לקוח', 'name': obj.name, 'phone': obj.phone,
+                'customer_id': obj.id}
+    if isinstance(obj, (CustomerPhone, CustomerContact)):
+        c = Customer.query.get(obj.customer_id) if obj.customer_id else None
+        typ = 'טלפון נוסף של לקוח' if isinstance(obj, CustomerPhone) else 'איש קשר של לקוח'
+        return {'type': typ, 'name': getattr(obj, 'name', None) or (c.name if c else ''),
+                'phone': getattr(obj, 'phone', None) or (c.phone if c else ''), 'customer_id': obj.customer_id}
+    if isinstance(obj, Institution):
+        return {'type': 'מוסד', 'name': obj.name, 'phone': getattr(obj, 'phone', '') or '', 'customer_id': None}
+    return None
+
+
+_LISTENING = False
+
+
+def install_listeners():
+    """לפני כל שמירה במסד: כתובת מייל שעומדת להימחק או להשתנות (בלקוח, טלפון נוסף, איש קשר, מוסד) -
+    נשמרת קודם במרשם עם הבעלים שלה. כך שום כתובת לא הולכת לאיבוד."""
+    global _LISTENING
+    if _LISTENING:
+        return
+    _LISTENING = True
+    from sqlalchemy import event, inspect as sa_inspect
+    from app import db
+    from models import Customer, CustomerPhone, CustomerContact, Institution, EmailAddress
+    fields = {Customer: ('email',), CustomerPhone: ('email',), CustomerContact: ('email',),
+              Institution: ('email', 'notify_email')}
+    # active_history: גם כשהלקוח לא נטען מחדש לפני השינוי, הערך הישן נטען - כדי שנדע מה נמחק
+    for cls, fs in fields.items():
+        for f in fs:
+            event.listen(getattr(cls, f), 'set', lambda target, value, old, initiator: None, active_history=True)
+
+    @event.listens_for(db.session, 'before_flush')
+    def _keep_emails(session, ctx, instances):
+        gone = []
+        for obj in list(session.dirty) + list(session.deleted):
+            cls = type(obj)
+            if cls not in fields:
+                continue
+            st = sa_inspect(obj)
+            for f in fields[cls]:
+                if obj in session.deleted:
+                    old = [getattr(obj, f, None)]
+                else:
+                    hist = st.attrs[f].history
+                    old = list(hist.deleted or []) if hist.has_changes() else []
+                for e in old:
+                    e = norm(e)
+                    if e:
+                        gone.append((e, obj))
+            if isinstance(obj, Customer) and obj in session.deleted:
+                # לקוח שנמחק - גם הטלפונים הנוספים ואנשי הקשר שלו (נמחקים איתו במסד, בלי לעבור כאן)
+                with session.no_autoflush:
+                    for sub in (session.query(CustomerPhone).filter_by(customer_id=obj.id).all() +
+                                session.query(CustomerContact).filter_by(customer_id=obj.id).all()):
+                        e = norm(getattr(sub, 'email', None))
+                        if e:
+                            gone.append((e, sub))
+        if not gone:
+            return
+        now = datetime.utcnow()
+        with session.no_autoflush:
+            for e, obj in gone:
+                try:
+                    own = _owner_of(obj) or {}
+                except Exception:
+                    own = {}
+                r = session.query(EmailAddress).filter_by(email=e).first() or next(
+                    (x for x in session.new if isinstance(x, EmailAddress) and x.email == e), None)
+                if not r:
+                    r = EmailAddress(email=e, status='unknown', delivered_count=0)
+                    session.add(r)
+                _snapshot(r, own, now)
+                r.removed_at = now
+
+
 def rows(status=None, q=''):
     """שורות לטבלה/לייצוא: מאחד את הכתובות במערכת עם מצב המסירה מ-SendGrid."""
     from models import EmailAddress, OutgoingEmail
     from app import db
     owners = collect()
-    reg = {r.email: r for r in EmailAddress.query.all()}
+    reg = remember_all(owners)          # מעדכן את המרשם - כתובות שירדו מהמערכת נשארות עם הבעלים האחרון
     sent_before = {e for (e,) in db.session.query(db.func.lower(OutgoingEmail.to_email))
                    .filter(OutgoingEmail.status == 'sent').distinct().all()}
     out = []
@@ -202,7 +313,12 @@ def rows(status=None, q=''):
         st = r.status if r else 'unknown'
         if status and st != status:
             continue
-        own = owners.get(email) or [{'type': 'לא נמצא במערכת (רק ב-SendGrid)', 'name': '', 'phone': '', 'customer_id': None}]
+        own = owners.get(email)
+        if not own and r and r.owner_type:          # ירדה מהמערכת - הבעלים האחרון שנשמר
+            when = r.removed_at.strftime('%d/%m/%Y') if r.removed_at else ''
+            own = [{'type': f'{r.owner_type} · הכתובת הוסרה מהמערכת' + (f' ב-{when}' if when else ''),
+                    'name': r.owner_name or '', 'phone': r.owner_phone or '', 'customer_id': r.owner_customer_id}]
+        own = own or [{'type': 'לא נמצא במערכת (רק ב-SendGrid)', 'name': '', 'phone': '', 'customer_id': None}]
         line = {'email': email, 'status': st, 'status_name': STATUS_NAME.get(st, st),
                 'delivered_count': (r.delivered_count or 0) if r else 0,
                 'last_delivered_at': r.last_delivered_at if r else None,

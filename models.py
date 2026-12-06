@@ -1007,6 +1007,13 @@ class EmailAddress(db.Model):
     name = db.Column(db.String(200))
     phone = db.Column(db.String(40))
     note = db.Column(db.String(300))
+    # הבעלים האחרון שנראה במערכת - נשמר לתמיד, גם אם הלקוח מחק/החליף את המייל או נמחק
+    owner_type = db.Column(db.String(60))
+    owner_name = db.Column(db.String(200))
+    owner_phone = db.Column(db.String(40))
+    owner_customer_id = db.Column(db.Integer)
+    last_seen_at = db.Column(db.DateTime)
+    removed_at = db.Column(db.DateTime)        # מתי הכתובת ירדה מהמערכת (נשארת ברשימה)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 

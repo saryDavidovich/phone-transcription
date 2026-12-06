@@ -250,6 +250,12 @@ def create_app():
     app.jinja_env.filters['minutes_billed'] = minutes_billed
 
     logging.basicConfig(level=logging.INFO)
+    try:
+        from services import email_registry as _ER
+        with app.app_context():
+            _ER.install_listeners()     # כתובת מייל שנמחקת/משתנה - נשמרת קודם במרשם
+    except Exception as _e:
+        logging.getLogger(__name__).warning(f'email registry listeners not installed: {_e}')
     return app
 
 def _install_request_timing(app):
@@ -667,6 +673,12 @@ def _migrate_db():
         "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS name VARCHAR(200)",
         "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS phone VARCHAR(40)",
         "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS note VARCHAR(300)",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS owner_type VARCHAR(60)",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS owner_name VARCHAR(200)",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS owner_phone VARCHAR(40)",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS owner_customer_id INTEGER",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMP",
+        "ALTER TABLE email_addresses ADD COLUMN IF NOT EXISTS removed_at TIMESTAMP",
         "ALTER TABLE transcribe_compares ADD COLUMN IF NOT EXISTS g_seconds FLOAT",
         "CREATE INDEX IF NOT EXISTS ix_customers_ad_campaign_id ON customers (ad_campaign_id)",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS transcribe_terms TEXT",
