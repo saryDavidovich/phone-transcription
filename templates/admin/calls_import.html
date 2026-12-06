@@ -30,9 +30,15 @@ pre.ci-raw { direction:ltr; text-align:left; background:var(--surface2); border-
     <div class="ci-card">
       <div style="font-weight:700"><span dir="ltr">{{ pv.path }}</span></div>
       <div style="font-size:13px;margin-top:4px">{{ pv.rows }} רשומות · <span class="{{ 'ok' if pv.ok else 'bad' }}">{{ pv.ok }} הובנו כשיחה (טלפון + תאריך ושעה)</span></div>
+      {% if pv.calls %}<div style="font-size:13.5px;margin-top:6px;font-weight:600">אחרי איחוד השורות לשיחות: {{ pv.calls }} שיחות · מ-{{ pv.first.strftime('%d/%m/%Y') }} עד {{ pv.last.strftime('%d/%m/%Y %H:%M') }}</div>
+      <div style="overflow-x:auto;margin-top:6px"><table class="ci-t no-fit">
+        <thead><tr><th>השיחות האחרונות בקובץ</th><th>טלפון</th><th>התחלה</th><th>משך</th></tr></thead>
+        <tbody>{% for c in pv.call_sample %}<tr><td dir="ltr" class="mut" style="text-align:left">{{ c.call_id or '—' }}</td><td dir="ltr">{{ c.phone }}</td>
+          <td>{{ c.start.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ '%d:%02d'|format(c.seconds // 60, c.seconds % 60) }}</td></tr>{% endfor %}</tbody>
+      </table></div>{% endif %}
       <div class="mut" style="margin-top:4px">שדות בקובץ: <span dir="ltr">{{ pv.fields|join(', ') }}</span></div>
       <div style="overflow-x:auto;margin-top:10px"><table class="ci-t no-fit">
-        <thead><tr><th>השורה בקובץ</th><th>טלפון</th><th>תאריך ושעה</th><th>משך</th></tr></thead>
+        <thead><tr><th>השורות הראשונות בקובץ</th><th>טלפון</th><th>תאריך ושעה</th><th>משך</th></tr></thead>
         <tbody>{% for raw, u in pv.sample %}<tr>
           <td dir="ltr" style="text-align:left;font-size:11.5px;color:var(--text2)">{% for k, v in raw.items() %}{{ k }}={{ v }}{{ ' · ' if not loop.last }}{% endfor %}</td>
           {% if u %}<td dir="ltr">{{ u.phone }}</td><td>{{ u.started_il.strftime('%d/%m/%Y %H:%M:%S') }}</td><td>{{ u.seconds if u.seconds is not none else '—' }}{{ ' שנ׳' if u.seconds is not none }}</td>
