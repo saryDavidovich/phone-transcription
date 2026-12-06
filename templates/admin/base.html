@@ -304,7 +304,7 @@
         '" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--border,#2d3561);background:var(--surface2,#232946);color:inherit;padding:10px;font:inherit;font-size:14px"></textarea>' +
       '<div id="tkErr" style="color:#f87171;font-size:13px;min-height:18px;margin-top:4px"></div>' +
       '<div class="tk-acts" style="display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap;margin-top:6px">' +
-        '<button type="button" onclick="tkDone(' + t.id + ',' + (sched ? 1 : 0) + ')" style="background:#16a34a;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:15px;cursor:pointer">✔ בוצע</button>' +
+        '<button type="button" data-ctrl-enter onclick="tkDone(' + t.id + ',' + (sched ? 1 : 0) + ')" style="background:#16a34a;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:15px;cursor:pointer">✔ בוצע</button>' +
         (sched ? '' : '<button type="button" onclick="tkSnooze(' + t.id + ')" style="background:transparent;color:inherit;border:1px solid var(--border,#2d3561);border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer">⏰ הזכר לי שוב מאוחר יותר</button>') +
         '<button type="button" class="tk-workbtn" onclick="tkWork(\'' + esc(workUrl(t)) + '\')" title="חלון עם כל הממשק בתוך המשימה - עושים מה שצריך ומסיימים ב-✔ בוצע">🛠 פתיחת חלון עבודה</button>' +
         '<a href="/admin/tasks/' + t.id + '" class="tk-editlink" onclick="return tkWork(this.getAttribute(\'href\'))" title="עריכה: מועד חדש, תזכורת חוזרת, הוספת לקוחות">✎ עריכת המשימה</a>' +
@@ -369,6 +369,8 @@
 })();
 </script>
 <style>
+.ce-hint { font-size:11px; color:var(--text3, #64748b); margin-top:3px; line-height:1.3 }
+.ce-hint kbd { font-family:inherit; font-size:10.5px; padding:0 4px; border:1px solid var(--border, #2d3561); border-radius:4px; background:var(--surface2, #232946) }
 .em-st { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; font-size:11px; font-weight:800; border-radius:50%; vertical-align:middle; cursor:help; margin-inline-start:4px }
 .em-st.ok { background:rgba(22,163,74,.15); color:#16a34a } .em-st.bad { background:rgba(220,38,38,.15); color:#dc2626 } .em-st.unk { background:var(--surface2); color:var(--text3) }
 /* חלון המשימה במצב עבודה: המשימה בצד, וכל הממשק בחלון לידה */
@@ -404,6 +406,48 @@
 #tlModal .what { font-size:12.5px; color:var(--text2); background:var(--surface2); border-radius:8px; padding:7px 10px; max-height:70px; overflow:hidden }
 </style>
 <script>
+(function () {   // בכל שדה רב-שורות: Enter = שורה חדשה, Ctrl+Enter (או ⌘+Enter) = אישור/שליחה. ועם הערה קטנה מתחת לשדה
+  if (window.__ceOn) return; window.__ceOn = 1;
+  var SKIP = '[data-no-ctrl-enter], .ce-skip';
+  function target(ta) {
+    // מה Ctrl+Enter מפעיל: כפתור מסומן data-ctrl-enter באזור של השדה, ואם אין - שליחת הטופס שהשדה בתוכו
+    for (var el = ta.parentElement, i = 0; el && i < 8; el = el.parentElement, i++) {
+      var b = el.querySelector('[data-ctrl-enter]');
+      if (b) return {btn: b};
+      if (el.tagName === 'FORM') return {form: el};
+    }
+    return ta.form ? {form: ta.form} : null;
+  }
+  function hint(ta) {
+    if (ta.dataset.ceHint || ta.closest(SKIP) || ta.readOnly || ta.disabled || ta.type === 'hidden') return;
+    if (!target(ta)) return;
+    ta.dataset.ceHint = '1';
+    var h = document.createElement('div'); h.className = 'ce-hint';
+    h.innerHTML = '<kbd>Enter</kbd> שורה חדשה · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> אישור';
+    ta.insertAdjacentElement('afterend', h);
+  }
+  function scan() { document.querySelectorAll('textarea').forEach(hint); }
+  document.addEventListener('focusin', function (e) { if (e.target.tagName === 'TEXTAREA') hint(e.target); });
+  document.addEventListener('turbo:load', scan);
+  document.addEventListener('DOMContentLoaded', scan);
+  if (window.MutationObserver) new MutationObserver(function (ms) {   // שדות שנוצרים אחר כך (חלונות, משימות)
+    for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
+      var n = ms[i].addedNodes[j];
+      if (n.nodeType === 1) { if (n.tagName === 'TEXTAREA') hint(n); else if (n.querySelector && n.querySelector('textarea')) n.querySelectorAll('textarea').forEach(hint); }
+    }
+  }).observe(document.documentElement, {childList: true, subtree: true});
+  document.addEventListener('keydown', function (e) {
+    var ta = e.target;
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !ta || ta.tagName !== 'TEXTAREA' || ta.closest(SKIP)) return;
+    var t = target(ta);
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    if (t.btn) t.btn.click();
+    else if (t.form.requestSubmit) t.form.requestSubmit(); else t.form.submit();
+  }, true);
+})();
+</script>
+<script>
 (function () {   // "📌 למשימה" - צירוף הודעה למשימה חדשה או קיימת (templates/admin/_task_link.html)
   if (window.__tlOn) return; window.__tlOn = 1;
   var cur = null, btn = null, mode = 'new', pick = null;
@@ -424,7 +468,7 @@
       '<label>פירוט (רשות)</label><textarea id="tlDetails" rows="2"></textarea></div>' +
       '<div id="tlEx" style="display:none"><input id="tlSearch" placeholder="חיפוש משימה..."><div class="tl-list" id="tlList"><div style="cursor:default;color:var(--text3)">טוען...</div></div></div>' +
       '<div id="tlErr" style="color:#ef4444;font-size:13px;min-height:18px;margin-top:8px"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:4px"><button type="button" id="tlSave" class="btn btn-primary" style="padding:8px 20px">שמירה</button>' +
+      '<div style="display:flex;gap:8px;margin-top:4px"><button type="button" id="tlSave" data-ctrl-enter class="btn btn-primary" style="padding:8px 20px">שמירה</button>' +
       '<button type="button" data-x class="btn btn-ghost" style="padding:8px 16px">ביטול</button></div></div>';
     document.body.appendChild(m);
     m.addEventListener('click', function (e) {

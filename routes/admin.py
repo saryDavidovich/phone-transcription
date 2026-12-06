@@ -1038,6 +1038,7 @@ def customer_detail(id):
         billing=_billing_info(customer), portal=_portal_info(customer),
         voice_messages=_voice_messages_for(customer.id),
         recordings_total=recordings_total, transactions_total=transactions_total,
+        calls_total=_customer_calls_query(customer).count(),
         msg_attachments={} if lite else _attachments_for('customer_message_id', [m.id for t in threads for m in t.messages]),
         all_institutions=Institution.query.order_by(Institution.name).all(),
         ad_info=_ad_info(customer),
@@ -2468,9 +2469,22 @@ def manager_messages():
         and_(ManagerMessage.rec_url.isnot(None), ManagerMessage.rec_url != ''),
         ManagerMessage.source != 'ivr',
     ))
-    if status_filter:
+    # ברירת מחדל: רק מה שעוד לא טופל (חדש + בטיפול). status=all - הכל
+    if 'status' not in request.args:
+        status_filter = 'open'
+    if status_filter == 'open':
+        query = query.filter(ManagerMessage.status.in_(['new', 'in_progress']))
+    elif status_filter and status_filter != 'all':
         query = query.filter_by(status=status_filter)
-    tab = request.args.get('tab', 'phone')
+    counts = _message_tab_counts()
+    q_search = (request.args.get('q') or '').strip()
+    tab = request.args.get('tab')
+    if q_search:
+        tab = 'search'
+    elif not tab:
+        # כניסה בלי לבחור לשונית - הלשונית הראשונה שיש בה הודעות חדשות
+        tab = next((k for k in ('phone', 'customers', 'inbox', 'nedarim', 'institutions') if counts.get(k)), 'phone')
+    show_all = request.args.get('show') == 'all'      # בתיבה הכללית ובנדרים פלוס: ברירת מחדל - רק שלא טופלו
     # רק בלשונית הטלפון, ו-100 בכל עמוד (קודם נטענו כל ההודעות אי פעם, גם בלשוניות האחרות)
     PER = 100
     page = max(1, request.args.get('page', 1, type=int))
@@ -2489,13 +2503,17 @@ def manager_messages():
             customer_ids[row[0]] = row[1]
         for row in Customer.query.filter(Customer.phone.in_(phones)).with_entities(Customer.phone, Customer.id):
             customer_ids[row[0]] = row[1]
-    if tab not in ('phone', 'inbox', 'customers', 'nedarim', 'institutions'):
+    if tab not in ('phone', 'inbox', 'customers', 'nedarim', 'institutions', 'search'):
         tab = 'phone'
     ctx = dict(messages=messages, status_filter=status_filter, timedelta=timedelta, page=page, pages=pages, total=total,
-               customer_ids=customer_ids, tab=tab, counts=_message_tab_counts())
-    if tab == 'inbox':
+               customer_ids=customer_ids, tab=tab, counts=counts, q_search=q_search, show_all=show_all)
+    if tab == 'search':
+        ctx['results'] = _search_admin_messages(q_search)
+    elif tab == 'inbox':
         from models import GeneralInboxMessage
         q = GeneralInboxMessage.query.order_by(GeneralInboxMessage.is_read.asc(), GeneralInboxMessage.updated_at.desc())
+        if not show_all:
+            q = q.filter(GeneralInboxMessage.is_read.is_(False))
         total = q.count()
         pages = max(1, (total + PER - 1) // PER)
         page = min(max(1, request.args.get('page', 1, type=int)), pages)
@@ -2508,8 +2526,10 @@ def manager_messages():
         from models import NedarimMessage
         from services import nedarim_messages as NM
         from services.customer_phones import find_customer_by_phone
-        nmsgs = NedarimMessage.query.order_by(NedarimMessage.is_read.asc(),
-                                              NedarimMessage.nedarim_id.desc()).limit(300).all()
+        nq = NedarimMessage.query
+        if not show_all:
+            nq = nq.filter(NedarimMessage.is_read.is_(False))
+        nmsgs = nq.order_by(NedarimMessage.is_read.asc(), NedarimMessage.nedarim_id.desc()).limit(300).all()
         ncust = {}
         for m in nmsgs:
             ph = re.sub(r'\D', '', m.client_phone or '')
@@ -2525,6 +2545,73 @@ def manager_messages():
                    nedarim_error=NM.last_error(), nedarim_last_poll=get_setting('nedarim_msgs_last_poll', ''),
                    nedarim_record_url=NM.RECORD_URL)
     return render_template('admin/manager_messages.html', **ctx)
+
+
+def _search_admin_messages(q):
+    """חיפוש בכל ההודעות למנהל: לפי לקוח (טלפון / שם / מייל) או לפי תוכן. מחזיר רשימה ממוינת מהחדש לישן."""
+    from sqlalchemy import or_
+    from models import GeneralInboxMessage, InboxMessage, CustomerMessage, NedarimMessage, InstitutionChatMessage, Institution
+    q = (q or '').strip()
+    if len(q) < 2:
+        return []
+    like = f'%{q}%'
+    digits = re.sub(r'\D', '', q)
+    dlike = f'%{digits}%' if len(digits) >= 4 else None
+    out = []
+    LIM = 60
+    # לקוחות שמתאימים לחיפוש (טלפון / שם / מייל) - כל ההודעות שלהם
+    cq = [Customer.name.ilike(like), Customer.email.ilike(like)]
+    if dlike:
+        cq.append(Customer.phone.ilike(dlike))
+    cust = {c.id: c for c in Customer.query.filter(or_(*cq)).limit(300).all()}
+    # טלפון
+    mq = [ManagerMessage.name.ilike(like), ManagerMessage.email.ilike(like), ManagerMessage.transcript.ilike(like),
+          ManagerMessage.admin_note.ilike(like)]
+    if dlike:
+        mq.append(ManagerMessage.phone.ilike(dlike))
+    if cust:
+        mq.append(ManagerMessage.phone.in_([c.phone for c in cust.values() if c.phone]))
+    for m in ManagerMessage.query.filter(or_(*mq), or_(ManagerMessage.rec_url.isnot(None), ManagerMessage.source != 'ivr')) \
+            .order_by(ManagerMessage.created_at.desc()).limit(LIM).all():
+        out.append({'kind': 'phone', 'icon': '📞', 'kind_name': 'הודעת טלפון', 'at': m.created_at,
+                    'who': ' '.join(x for x in [m.name or '', m.phone or ''] if x), 'text': m.transcript or '',
+                    'note': m.admin_note or '', 'open': m.status != 'done', 'url': f'/admin/messages?tab=phone&status=all#row-{m.id}'})
+    # הודעות מלקוחות (מיילים בשיחות)
+    cmq = [CustomerMessage.body.ilike(like), CustomerMessage.subject.ilike(like), CustomerMessage.handled_note.ilike(like)]
+    if cust:
+        cmq.append(CustomerMessage.customer_id.in_(list(cust)))
+    for m in CustomerMessage.query.filter(or_(*cmq)).order_by(CustomerMessage.created_at.desc()).limit(LIM).all():
+        c = cust.get(m.customer_id) or Customer.query.get(m.customer_id)
+        out.append({'kind': 'thread', 'icon': '💬', 'kind_name': 'הודעה מלקוח' if m.direction == 'in' else 'תשובה שלנו ללקוח',
+                    'at': m.created_at, 'who': ' '.join(x for x in [(c.name if c else '') or '', (c.phone if c else '') or ''] if x),
+                    'text': ((m.subject + ' - ') if m.subject else '') + (m.body or ''), 'note': m.handled_note or '',
+                    'open': m.direction == 'in' and not m.is_read, 'url': f'/admin/customers/{m.customer_id}#thread-{m.thread_id}'})
+    # תיבה כללית
+    gq = or_(GeneralInboxMessage.from_email.ilike(like), GeneralInboxMessage.subject.ilike(like),
+             GeneralInboxMessage.handled_note.ilike(like),
+             GeneralInboxMessage.id.in_(db.session.query(InboxMessage.thread_id).filter(InboxMessage.body.ilike(like))))
+    for t in GeneralInboxMessage.query.filter(gq).order_by(GeneralInboxMessage.updated_at.desc()).limit(LIM).all():
+        out.append({'kind': 'inbox', 'icon': '📥', 'kind_name': 'תיבה כללית', 'at': t.updated_at or t.created_at,
+                    'who': t.from_email, 'text': t.subject or '(ללא נושא)', 'note': t.handled_note or '',
+                    'open': not t.is_read, 'url': url_for('admin.inbox_thread_detail', id=t.id)})
+    # נדרים פלוס
+    nq = [NedarimMessage.client_name.ilike(like), NedarimMessage.message.ilike(like), NedarimMessage.handled_note.ilike(like)]
+    if dlike:
+        nq.append(NedarimMessage.client_phone.ilike(dlike))
+    for m in NedarimMessage.query.filter(or_(*nq)).order_by(NedarimMessage.created_at.desc()).limit(LIM).all():
+        out.append({'kind': 'nedarim', 'icon': '💳', 'kind_name': 'נדרים פלוס', 'at': m.created_at,
+                    'who': ' '.join(x for x in [m.client_name or '', m.client_phone or ''] if x), 'text': m.message or '',
+                    'note': m.handled_note or '', 'open': not m.is_read, 'url': '/admin/messages?tab=nedarim&show=all'})
+    # מוסדות
+    iq = or_(InstitutionChatMessage.body.ilike(like), Institution.name.ilike(like))
+    for m, inst in db.session.query(InstitutionChatMessage, Institution).join(
+            Institution, Institution.id == InstitutionChatMessage.institution_id).filter(iq) \
+            .order_by(InstitutionChatMessage.created_at.desc()).limit(LIM).all():
+        out.append({'kind': 'institution', 'icon': '🏫', 'kind_name': 'מוסד' if m.direction == 'in' else 'תשובה שלנו למוסד',
+                    'at': m.created_at, 'who': inst.name, 'text': m.body or '', 'note': '',
+                    'open': m.direction == 'in' and not m.is_read, 'url': url_for('admin.institution_chat', inst_id=inst.id)})
+    out.sort(key=lambda r: r['at'] or datetime.min, reverse=True)
+    return out
 
 
 @admin_bp.route('/nedarim-messages/refresh', methods=['POST'])
@@ -5313,4 +5400,47 @@ def admin_task_add_person(tid):
         AT.link_item(t, 'manual', n, phone=phone, label=(name + (' - ' if name and note else '') + note) or 'נוסף ידנית')
         flash(f'✔ {name or phone} נוסף למשימה (לא נמצא לקוח עם הטלפון הזה - נשמר כאיש קשר)')
     return redirect(back)
+
+
+# ───────────────────────── חיוגים של לקוח למערכת ─────────────────────────
+
+def _customer_phones(customer):
+    from models import CustomerPhone
+    phones = {customer.phone} if customer.phone else set()
+    phones |= {p.phone for p in CustomerPhone.query.filter_by(customer_id=customer.id).all() if p.phone}
+    return phones
+
+
+def _customer_calls_query(customer):
+    """כל השיחות של הלקוח למערכת (מהמספר הראשי ומהטלפונים הנוספים) - מ-call_logs, שנרשם מאז ומעולם."""
+    from models import CallLog
+    phones = list(_customer_phones(customer)) or ['-']
+    return CallLog.query.filter(CallLog.phone.in_(phones))
+
+
+@admin_bp.route('/customers/<int:id>/calls')
+@login_required
+def customer_calls(id):
+    """כרטיס "חיוגים למערכת" בכרטיס הלקוח - נטען רק כשפותחים אותו."""
+    from models import CallLog
+    customer = Customer.query.get_or_404(id)
+    q = _customer_calls_query(customer)
+    total = q.count()
+    agg = q.with_entities(func.sum(CallLog.duration_seconds), func.min(CallLog.started_at), func.max(CallLog.started_at),
+                          func.count(CallLog.duration_seconds)).first()
+    show_all = request.args.get('all') == '1'
+    calls = q.order_by(CallLog.started_at.desc()).limit(None if show_all else 200).all()
+    recs = {}
+    ids = [c.call_id for c in calls if c.call_id]
+    if ids:
+        for r in Recording.query.filter(Recording.call_id.in_(ids)).with_entities(Recording.call_id, Recording.id).all():
+            recs[r[0]] = r[1]
+    multi = len(_customer_phones(customer)) > 1
+    from zoneinfo import ZoneInfo
+    days = ['שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת', 'ראשון']
+    il = ZoneInfo('Asia/Jerusalem')
+    wd = {c.id: days[c.started_at.replace(tzinfo=ZoneInfo('UTC')).astimezone(il).weekday()] for c in calls if c.started_at}
+    return render_template('admin/_customer_calls.html', customer=customer, calls=calls, total=total, wd=wd,
+                           total_seconds=agg[0] or 0, first_at=agg[1], last_at=agg[2], timed=agg[3] or 0, recs=recs,
+                           show_all=show_all, multi=multi)
 

@@ -8,6 +8,10 @@
     </div>
   </div>
 </div>
+<div style="margin:-4px 0 10px"><div class="btn-group btn-group-sm">
+  <a href="{{ url_for('admin.manager_messages', tab='nedarim') }}" class="btn {{ 'btn-primary' if not show_all else 'btn-outline-primary' }}">לטיפול</a>
+  <a href="{{ url_for('admin.manager_messages', tab='nedarim', show='all') }}" class="btn {{ 'btn-secondary' if show_all else 'btn-outline-secondary' }}">הכל (גם שטופלו)</a>
+</div></div>
 
 {% if not nedarim_configured %}
 <div class="mm-info" style="background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.4)">

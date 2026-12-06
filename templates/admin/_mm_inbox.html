@@ -12,6 +12,10 @@
     </div>
   </div>
 </div>
+<div style="margin:-4px 0 10px"><div class="btn-group btn-group-sm">
+  <a href="{{ url_for('admin.manager_messages', tab='inbox') }}" class="btn {{ 'btn-primary' if not show_all else 'btn-outline-primary' }}">לטיפול</a>
+  <a href="{{ url_for('admin.manager_messages', tab='inbox', show='all') }}" class="btn {{ 'btn-secondary' if show_all else 'btn-outline-secondary' }}">הכל (גם שטופלו)</a>
+</div></div>
 
 <div class="table-card">
   <div class="table-header"><span class="table-title">שרשורים</span></div>

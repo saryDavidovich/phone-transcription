@@ -1,0 +1,37 @@
+{# חיוגים של הלקוח למערכת (נטען לתוך כרטיס הלקוח) #}
+{% macro dur(s) -%}{% if s is none %}<span style="color:var(--text3)" title="לא נרשם סיום השיחה">—</span>{% else %}{% set s = s|int %}{% if s >= 3600 %}{{ s // 3600 }}:{{ '%02d'|format((s % 3600) // 60) }}:{{ '%02d'|format(s % 60) }}{% else %}{{ s // 60 }}:{{ '%02d'|format(s % 60) }}{% endif %}{% endif %}{%- endmacro %}
+<div style="padding:14px 16px">
+{% if not total %}
+  <div style="color:var(--text2);font-size:13.5px">לא נרשמו חיוגים של הלקוח למערכת.</div>
+{% else %}
+  <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13.5px;margin-bottom:10px">
+    <span>📞 <b>{{ total }}</b> חיוגים</span>
+    <span>⏱ סה״כ בשיחה: <b>{{ dur(total_seconds) }}</b></span>
+    {% if timed %}<span>ממוצע לשיחה: <b>{{ dur((total_seconds / timed)|round|int) }}</b></span>{% endif %}
+    {% if first_at %}<span>ראשון: {{ first_at | il_time('%d/%m/%Y') }}</span>{% endif %}
+    {% if last_at %}<span>אחרון: {{ last_at | il_time('%d/%m/%Y %H:%M') }}</span>{% endif %}
+  </div>
+  <div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table class="no-fit" style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead><tr style="color:var(--text3);text-align:right">
+      <th style="padding:5px 8px;border-bottom:1px solid var(--border)">תאריך</th><th style="padding:5px 8px;border-bottom:1px solid var(--border)">יום</th>
+      <th style="padding:5px 8px;border-bottom:1px solid var(--border)">שעה</th><th style="padding:5px 8px;border-bottom:1px solid var(--border)">משך</th>
+      {% if multi %}<th style="padding:5px 8px;border-bottom:1px solid var(--border)">מטלפון</th>{% endif %}
+      <th style="padding:5px 8px;border-bottom:1px solid var(--border)"></th></tr></thead>
+    <tbody>
+    {% for c in calls %}
+      <tr>
+        <td style="padding:5px 8px;border-bottom:1px solid var(--border)">{{ c.started_at | il_time('%d/%m/%Y') }}</td>
+        <td style="padding:5px 8px;border-bottom:1px solid var(--border);color:var(--text2)">{{ wd.get(c.id, '') }}</td>
+        <td style="padding:5px 8px;border-bottom:1px solid var(--border)">{{ c.started_at | il_time('%H:%M') }}</td>
+        <td style="padding:5px 8px;border-bottom:1px solid var(--border)">{{ dur(c.duration_seconds) }}</td>
+        {% if multi %}<td style="padding:5px 8px;border-bottom:1px solid var(--border)" dir="ltr">{{ c.phone }}</td>{% endif %}
+        <td style="padding:5px 8px;border-bottom:1px solid var(--border)">{% if recs.get(c.call_id) %}<a href="/admin/recordings/{{ recs[c.call_id] }}" style="color:var(--accent)" title="ההקלטה שנעשתה בשיחה הזו">🎧 הקלטה</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if not show_all and total > calls|length %}
+  <button type="button" class="btn btn-ghost" style="margin-top:8px;font-size:12.5px" onclick="cdCallsLoad(true)">הצגת כל {{ total }} החיוגים</button>
+  {% endif %}
+{% endif %}
+</div>

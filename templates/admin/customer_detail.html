@@ -344,6 +344,23 @@
 </div>
 </details>
 
+<details class="cd-sec" data-sec="calls" id="sec-calls"><summary>📲 חיוגים למערכת ({{ calls_total }})</summary>
+<div id="cdCalls" class="table-card" style="margin-top:12px"><div style="padding:14px 16px;color:var(--text2)"><span class="lz-spin"></span> טוען...</div></div>
+<script>
+(function () {   // נטען רק כשפותחים את החלק (אין עלות לכרטיס עצמו)
+  var det = document.getElementById('sec-calls'), loaded = false;
+  window.cdCallsLoad = function (all) {
+    fetch('/admin/customers/{{ customer.id }}/calls' + (all ? '?all=1' : ''), {credentials: 'same-origin'})
+      .then(function (r) { return r.text(); })
+      .then(function (h) { document.getElementById('cdCalls').innerHTML = h; })
+      .catch(function () { document.getElementById('cdCalls').innerHTML = '<div style="padding:14px 16px;color:#ef4444">הטעינה נכשלה</div>'; });
+  };
+  function go() { if (det.open && !loaded) { loaded = true; cdCallsLoad(false); } }
+  det.addEventListener('toggle', go); go();
+})();
+</script>
+</details>
+
 <details class="cd-sec" data-sec="recordings"><summary>🎧 הקלטות ({{ recordings_total }})</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="recordings"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div id="recNewBanner" onclick="location.reload()" style="margin-top:20px"></div>

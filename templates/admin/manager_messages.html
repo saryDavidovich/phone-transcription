@@ -4,7 +4,14 @@
 {% block content %}
 <div class="container-fluid py-4" dir="rtl">
 
-  <h2 style="margin-bottom:14px">📬 הודעות למנהל</h2>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+    <h2 style="margin:0">📬 הודעות למנהל</h2>
+    <form method="get" action="{{ url_for('admin.manager_messages') }}" class="mm-search">
+      <input name="q" value="{{ q_search }}" placeholder="🔍 חיפוש: טלפון, שם, מייל או מילה מתוך הודעה" autocomplete="off">
+      <button class="btn btn-sm btn-primary">חיפוש</button>
+      {% if q_search %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.manager_messages') }}">✕ ניקוי</a>{% endif %}
+    </form>
+  </div>
 
   {# ארבע לשוניות - על כל אחת מספר הפריטים שממתינים לטיפול #}
   <nav class="mm-tabs">
@@ -26,10 +33,11 @@
   </div>
   <div class="d-flex justify-content-between align-items-center mb-3" style="flex-wrap:wrap;gap:8px">
     <div class="btn-group btn-group-sm">
-      <a href="{{ url_for('admin.manager_messages') }}" class="btn {{ 'btn-primary' if not status_filter else 'btn-outline-primary' }}">הכל</a>
-      <a href="{{ url_for('admin.manager_messages', status='new') }}" class="btn {{ 'btn-warning' if status_filter=='new' else 'btn-outline-warning' }}">חדש</a>
-      <a href="{{ url_for('admin.manager_messages', status='in_progress') }}" class="btn {{ 'btn-info' if status_filter=='in_progress' else 'btn-outline-info' }}">בטיפול</a>
-      <a href="{{ url_for('admin.manager_messages', status='done') }}" class="btn {{ 'btn-success' if status_filter=='done' else 'btn-outline-success' }}">טופל</a>
+      <a href="{{ url_for('admin.manager_messages', tab='phone') }}" class="btn {{ 'btn-primary' if status_filter=='open' else 'btn-outline-primary' }}" title="חדש + בטיפול - כל מה שעוד לא טופל">לטיפול</a>
+      <a href="{{ url_for('admin.manager_messages', tab='phone', status='new') }}" class="btn {{ 'btn-warning' if status_filter=='new' else 'btn-outline-warning' }}">חדש</a>
+      <a href="{{ url_for('admin.manager_messages', tab='phone', status='in_progress') }}" class="btn {{ 'btn-info' if status_filter=='in_progress' else 'btn-outline-info' }}">בטיפול</a>
+      <a href="{{ url_for('admin.manager_messages', tab='phone', status='done') }}" class="btn {{ 'btn-success' if status_filter=='done' else 'btn-outline-success' }}">טופל</a>
+      <a href="{{ url_for('admin.manager_messages', tab='phone', status='all') }}" class="btn {{ 'btn-secondary' if status_filter=='all' else 'btn-outline-secondary' }}">הכל</a>
     </div>
     <div class="d-flex gap-1" id="bulk-actions" data-bulkbar=".msg-checkbox" style="display:none!important">
       <select id="bulk-status" class="form-select form-select-sm" style="width:120px">
@@ -152,6 +160,23 @@
   </div>
   {% endif %}
   {% endif %}
+  {% elif tab == 'search' %}
+  <div class="mm-info"><div class="mm-info-icon">🔍</div><div>
+    <div class="mm-info-title">תוצאות חיפוש: "{{ q_search }}" - {{ results|length }} הודעות</div>
+    <div class="mm-info-text">בכל סוגי ההודעות: טלפון, הודעות מלקוחות, תיבה כללית, נדרים פלוס ומוסדות - גם כאלה שכבר טופלו. מחפש לפי טלפון, שם, מייל או מילה מהתוכן ומהערת הטיפול.</div>
+  </div></div>
+  {% if not results %}<div class="alert alert-info">{{ 'כתוב לפחות 2 תווים' if q_search|length < 2 else 'לא נמצאו הודעות' }}</div>{% else %}
+  <div class="mm-results no-pc">
+    {% for r in results %}
+    <a class="mm-res {{ 'open' if r.open }}" href="{{ r.url }}">
+      <div class="mm-res-head"><span>{{ r.icon }} {{ r.kind_name }}</span>{% if r.who %} · <b>{{ r.who }}</b>{% endif %}
+        <span class="mm-res-date">{{ r.at | il_time('%d/%m/%Y %H:%M') if r.at else '' }}</span>{% if r.open %}<span class="mm-res-new">לטיפול</span>{% endif %}</div>
+      <div class="mm-res-text">{{ r.text[:300] }}{{ '…' if r.text|length > 300 }}</div>
+      {% if r.note %}<div class="mm-res-note">✔ {{ r.note[:200] }}</div>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% elif tab == 'inbox' %}{% include 'admin/_mm_inbox.html' %}
   {% elif tab == 'customers' %}{% include 'admin/_mm_customers.html' %}
   {% elif tab == 'institutions' %}{% include 'admin/_mm_institutions.html' %}
@@ -201,6 +226,16 @@ function bulkDelete() {
 </script>
 <style>
   .mm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--border,#2d3561);padding-bottom:0}
+  .mm-search{display:flex;gap:6px;flex:1;max-width:560px;min-width:240px}
+  .mm-search input{flex:1;min-width:0;padding:6px 11px;border-radius:9px;border:1px solid var(--border,#2d3561);background:var(--surface2,#232946);color:var(--text,#e2e8f0);font-size:14px}
+  .mm-results{display:flex;flex-direction:column;gap:8px}
+  .mm-res{display:block;padding:10px 14px;border:1px solid var(--border,#2d3561);border-radius:11px;background:var(--surface,#1a1f35);color:inherit;text-decoration:none}
+  .mm-res:hover{border-color:var(--accent,#4f6ef7)} .mm-res.open{border-right:4px solid #ef4444}
+  .mm-res-head{font-size:13px;color:var(--text2,#94a3b8);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .mm-res-head b{color:var(--text,#e2e8f0)} .mm-res-date{margin-inline-start:auto;font-size:12px}
+  .mm-res-new{font-size:11px;background:rgba(239,68,68,.15);color:#ef4444;border-radius:8px;padding:1px 7px;font-weight:700}
+  .mm-res-text{font-size:13.5px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+  .mm-res-note{font-size:12.5px;color:#16a34a;margin-top:4px}
   .mm-tab{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px 10px 0 0;text-decoration:none;color:var(--text2,#8892b0);
           font-weight:600;font-size:14px;border:1px solid transparent;border-bottom:none;margin-bottom:-1px}
   .mm-tab:hover{color:var(--text,#e2e8f0);background:var(--surface2,#22263a)}
