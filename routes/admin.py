@@ -5204,3 +5204,57 @@ def admin_task_save(tid):
     flash({'reopen': '✔ המשימה נפתחה מחדש', 'duplicate': '✔ נוצרה משימה חדשה זהה'}.get(action, '✔ נשמר'))
     return redirect(url_for('admin.admin_task_edit', tid=target.id))
 
+
+@admin_bp.route('/emails/add', methods=['POST'])
+@login_required
+def email_registry_add():
+    from services import email_registry as ER
+    r, err = ER.add_manual(request.form.get('email'), request.form.get('name'), request.form.get('phone'),
+                           request.form.get('note'))
+    flash(f'⚠ {err}' if err else f'✔ הכתובת {r.email} נוספה - תסומן "אומתה" כשיימסר אליה מייל')
+    return redirect(url_for('admin.email_registry', q=r.email if r else ''))
+
+
+@admin_bp.route('/emails/<path:email>/remove-manual', methods=['POST'])
+@login_required
+def email_registry_remove_manual(email):
+    """מסיר כתובת שנוספה ידנית (אם יש לה אישורי מסירה - המצב נשמר, רק הפרטים הידניים יורדים)."""
+    from models import EmailAddress
+    r = EmailAddress.query.filter_by(email=(email or '').lower()).first_or_404()
+    if not r.manual:
+        flash('⚠ אפשר להסיר רק כתובת שנוספה ידנית')
+    elif not r.delivered_count and r.status == 'unknown':
+        db.session.delete(r)
+        flash('✔ הכתובת הוסרה')
+    else:
+        r.manual, r.name, r.phone, r.note = False, None, None, None
+        flash('✔ הפרטים הידניים הוסרו')
+    db.session.commit()
+    return redirect(url_for('admin.email_registry'))
+
+
+@admin_bp.route('/tasks/<int:tid>/add-person', methods=['POST'])
+@login_required
+def admin_task_add_person(tid):
+    """הוספה ידנית של לקוח למשימה (לפי טלפון). טלפון שלא קיים במערכת נשמר כ"איש קשר" עם השם שנכתב."""
+    from services import admin_tasks as AT
+    from models import AdminTask, AdminTaskLink
+    t = AdminTask.query.get_or_404(tid)
+    phone = re.sub(r'\D', '', request.form.get('phone') or '')
+    name = (request.form.get('name') or '').strip()[:120]
+    note = (request.form.get('note') or '').strip()[:200]
+    back = url_for('admin.admin_task_edit', tid=tid)
+    if len(phone) < 7:
+        flash('⚠ כתוב מספר טלפון')
+        return redirect(back)
+    c = Customer.query.filter_by(phone=phone).first()
+    if c:
+        AT.link_item(t, 'customer', c.id, customer_id=c.id, phone=phone, label=note or 'נוסף ידנית',
+                     url=f'/admin/customers/{c.id}')
+        flash(f'✔ {c.name or phone} נוסף למשימה')
+    else:
+        n = (db.session.query(func.max(AdminTaskLink.ref_id)).filter_by(task_id=tid, kind='manual').scalar() or 0) + 1
+        AT.link_item(t, 'manual', n, phone=phone, label=(name + (' - ' if name and note else '') + note) or 'נוסף ידנית')
+        flash(f'✔ {name or phone} נוסף למשימה (לא נמצא לקוח עם הטלפון הזה - נשמר כאיש קשר)')
+    return redirect(back)
+

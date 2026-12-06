@@ -261,6 +261,7 @@
    בין מעברי עמוד (Turbo), והחלון חוזר אחרי כל מעבר. */
 (function () {
   if (window.__tkPoll) return;
+  if (window.top !== window) return;      // בתוך חלון העבודה של משימה - בלי חלונות משימה נוספים
   window.__tkPoll = true;
   var state = { due: [], today: 0 };
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -281,13 +282,13 @@
     ov.id = 'tkOverlay'; ov.dataset.id = t.id;
     ov.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(5,8,20,.72);display:flex;align-items:center;justify-content:center;padding:16px');
     ov.innerHTML =
-      '<div dir="rtl" style="background:var(--surface,#1a1f35);color:var(--text,#e2e8f0);border:2px solid ' + (sched ? '#eab308' : '#4f6ef7') +
+      '<div dir="rtl" class="tk-card" style="background:var(--surface,#1a1f35);color:var(--text,#e2e8f0);border:2px solid ' + (sched ? '#eab308' : '#4f6ef7') +
       ';border-radius:16px;max-width:520px;width:100%;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:inherit">' +
       '<div style="font-size:13px;color:' + (sched ? '#eab308' : '#93a8ff') + ';font-weight:700;margin-bottom:6px">' +
         (sched ? '⏰ הגיע זמן משימה · ' : '🔔 תזכורת · ') + esc(t.when) + (state.due.length > 1 ? ' · עוד ' + (state.due.length - 1) + ' ממתינות' : '') + '</div>' +
       '<div style="font-size:20px;font-weight:700;margin-bottom:8px">' + esc(t.title) + '</div>' +
       (t.details ? '<div style="font-size:14px;white-space:pre-wrap;color:var(--text2,#a0aec0);margin-bottom:12px;max-height:200px;overflow:auto">' + esc(t.details) + '</div>' : '') +
-      (t.customer_id ? '<div style="margin-bottom:10px"><a href="/admin/customers/' + t.customer_id + '" style="color:#93a8ff" onclick="document.getElementById(\'tkOverlay\').style.display=\'none\';setTimeout(function(){var o=document.getElementById(\'tkOverlay\');if(o)o.style.display=\'flex\'},15000)">👤 לכרטיס של ' + esc(t.customer_name || 'הלקוח') + ' (החלון יחזור תוך 15 שניות)</a></div>' : '') +
+      (t.customer_id ? '<div style="margin-bottom:10px"><a href="/admin/customers/' + t.customer_id + '" style="color:#93a8ff" onclick="return tkWork(this.getAttribute(\'href\'))">👤 לכרטיס של ' + esc(t.customer_name || 'הלקוח') + '</a></div>' : '') +
       // הודעות שצורפו למשימה (למשל כל הלקוחות שביקשו את אותו פיתוח) - טלפון ומעבר להודעה
       ((t.links || []).length ? '<div style="margin-bottom:10px;max-height:220px;overflow:auto;border:1px solid var(--border,#2d3561);border-radius:10px;padding:6px 10px">' +
         '<div style="font-size:12.5px;color:var(--text2,#94a3b8);margin-bottom:4px">📌 ' + t.links.length + ' הודעות במשימה - לחזור אליהם:</div>' +
@@ -296,19 +297,47 @@
           return '<div style="padding:4px 0;border-top:1px solid var(--border,#2d3561);font-size:13px">' +
             '<span style="font-size:11px;color:var(--text2,#94a3b8)">' + esc(l.kind_name) + '</span> ' + (who ? '<b>' + who + '</b> · ' : '') +
             '<span>' + esc((l.label || '').slice(0, 140)) + '</span>' +
-            (l.url ? ' <a href="' + esc(l.url) + '" style="color:#93a8ff" onclick="document.getElementById(\'tkOverlay\').style.display=\'none\';setTimeout(function(){var o=document.getElementById(\'tkOverlay\');if(o)o.style.display=\'flex\'},15000)">פתיחה ←</a>' : '') +
+            (l.url ? ' <a href="' + esc(l.url) + '" style="color:#93a8ff" onclick="return tkWork(this.getAttribute(\'href\'))">פתיחה ←</a>' : '') +
             '</div>';
         }).join('') + '</div>' : '') +
       '<textarea id="tkNote" rows="3" placeholder="' + (sched ? 'מה בוצע? (חובה)' : 'הערה (רשות)') +
         '" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--border,#2d3561);background:var(--surface2,#232946);color:inherit;padding:10px;font:inherit;font-size:14px"></textarea>' +
       '<div id="tkErr" style="color:#f87171;font-size:13px;min-height:18px;margin-top:4px"></div>' +
-      '<div style="display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap;margin-top:6px">' +
+      '<div class="tk-acts" style="display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap;margin-top:6px">' +
         '<button type="button" onclick="tkDone(' + t.id + ',' + (sched ? 1 : 0) + ')" style="background:#16a34a;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:15px;cursor:pointer">✔ בוצע</button>' +
         (sched ? '' : '<button type="button" onclick="tkSnooze(' + t.id + ')" style="background:transparent;color:inherit;border:1px solid var(--border,#2d3561);border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer">⏰ הזכר לי שוב מאוחר יותר</button>') +
-      '</div></div>';
+        '<button type="button" class="tk-workbtn" onclick="tkWork(\'' + esc(workUrl(t)) + '\')" title="חלון עם כל הממשק בתוך המשימה - עושים מה שצריך ומסיימים ב-✔ בוצע">🛠 פתיחת חלון עבודה</button>' +
+        '<a href="/admin/tasks/' + t.id + '" class="tk-editlink" onclick="return tkWork(this.getAttribute(\'href\'))" title="עריכה: מועד חדש, תזכורת חוזרת, הוספת לקוחות">✎ עריכת המשימה</a>' +
+      '</div></div>' +
+      // חלון העבודה: כל הממשק בתוך המשימה (נפתח בלחיצה), והמשימה נשארת בצד עד "בוצע"
+      '<div class="tk-frame"><div class="tk-fbar"><b>🛠 חלון עבודה</b><span>כל הממשק זמין כאן · כשמסיימים - "✔ בוצע" בצד</span>' +
+        '<button type="button" onclick="tkFrameHome()" title="חזרה לדף הראשון שנפתח">⌂</button>' +
+        '<button type="button" onclick="tkUnwork()" title="סגירת חלון העבודה (המשימה נשארת פתוחה)">✕ סגירת החלון</button></div>' +
+        '<iframe name="tkFrame" title="חלון עבודה"></iframe></div>';
     document.body.appendChild(ov);
     if (document.title.indexOf('⏰ ') !== 0) document.title = '⏰ ' + document.title;
   }
+  function workUrl(t) {
+    if (t.customer_id) return '/admin/customers/' + t.customer_id;
+    var l = (t.links || []).filter(function (x) { return x.url; })[0];
+    return l ? l.url : '/admin/dashboard';
+  }
+  // פתיחת חלון העבודה (או מעבר בו לכתובת אחרת) - המשימה נשארת מוצגת בצד עד "בוצע"
+  window.tkWork = function (url) {
+    var ov = document.getElementById('tkOverlay'); if (!ov) return true;
+    if (!url || url.indexOf('/admin') !== 0) url = '/admin/dashboard';
+    var f = ov.querySelector('.tk-frame iframe');
+    ov.classList.add('tk-work');
+    if (!f.dataset.home) f.dataset.home = url;
+    f.src = url;
+    return false;
+  };
+  window.tkFrameHome = function () { var f = document.querySelector('#tkOverlay .tk-frame iframe'); if (f) f.src = f.dataset.home || '/admin/dashboard'; };
+  window.tkUnwork = function () {
+    var ov = document.getElementById('tkOverlay'); if (!ov) return;
+    ov.classList.remove('tk-work');
+    var f = ov.querySelector('.tk-frame iframe'); if (f) { f.src = 'about:blank'; delete f.dataset.home; }
+  };
   function poll() {
     fetch('/admin/tasks/due', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -340,6 +369,23 @@
 })();
 </script>
 <style>
+/* חלון המשימה במצב עבודה: המשימה בצד, וכל הממשק בחלון לידה */
+#tkOverlay .tk-frame { display:none }
+#tkOverlay .tk-workbtn { background:#4f6ef7; color:#fff; border:0; border-radius:10px; padding:10px 16px; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit }
+#tkOverlay .tk-editlink { align-self:center; font-size:13px; color:#93a8ff; text-decoration:none }
+#tkOverlay.tk-work { align-items:stretch !important; justify-content:stretch !important; gap:10px; padding:10px !important }
+#tkOverlay.tk-work .tk-card { width:340px !important; max-width:340px !important; flex-shrink:0; overflow:auto; max-height:100%; box-sizing:border-box; padding:16px !important }
+#tkOverlay.tk-work .tk-workbtn { display:none }
+#tkOverlay.tk-work .tk-acts { position:sticky; bottom:-16px; background:var(--surface,#1a1f35); padding:8px 0 10px; margin-bottom:-6px }
+#tkOverlay.tk-work .tk-frame { display:flex; flex-direction:column; flex:1; min-width:0; background:var(--surface,#1a1f35); border:1px solid var(--border,#2d3561); border-radius:14px; overflow:hidden }
+#tkOverlay .tk-fbar { display:flex; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--border,#2d3561); font-size:13px; color:var(--text,#e2e8f0) }
+#tkOverlay .tk-fbar span { color:var(--text2,#94a3b8); flex:1; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#tkOverlay .tk-fbar button { border:1px solid var(--border,#2d3561); background:var(--surface2,#232946); color:inherit; border-radius:8px; padding:4px 10px; cursor:pointer; font-family:inherit; font-size:12.5px }
+#tkOverlay .tk-frame iframe { flex:1; width:100%; border:0; background:var(--bg,#0f1222) }
+@media (max-width:820px) {
+  #tkOverlay.tk-work { flex-direction:column }
+  #tkOverlay.tk-work .tk-card { width:100% !important; max-width:none !important; max-height:38vh }
+}
 .tl-btn { border:1px solid var(--border); background:var(--surface2); color:var(--text2); border-radius:8px; padding:3px 9px; font-size:12px; cursor:pointer; white-space:nowrap; font-family:inherit }
 .tl-btn:hover { border-color:#f59e0b; color:var(--text) }
 .tl-on { display:inline-block; font-size:11.5px; color:#b45309; background:rgba(245,158,11,.14); border-radius:8px; padding:2px 8px; text-decoration:none; white-space:nowrap; font-weight:600 }

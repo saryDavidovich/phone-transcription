@@ -161,7 +161,31 @@ def collect():
     for i in Institution.query.all():
         for e in (i.email, i.notify_email):
             add(e, 'מוסד', i.name, getattr(i, 'phone', '') or '')
+    from models import EmailAddress
+    by_phone = {}
+    for r in EmailAddress.query.filter_by(manual=True).all():
+        ph = re.sub(r'\D', '', r.phone or '')
+        if ph and ph not in by_phone:
+            by_phone[ph] = Customer.query.filter_by(phone=ph).first()
+        c = by_phone.get(ph) if ph else None
+        add(r.email, 'הוסף ידנית' + (f' - {r.note}' if r.note else ''), r.name or (c.name if c else ''),
+            r.phone or '', c.id if c else None)
     return out
+
+
+def add_manual(email, name='', phone='', note=''):
+    """הוספה ידנית של כתובת (טרם אומתה עד שיימסר אליה מייל). מחזיר (שורה, שגיאה)."""
+    from app import db
+    e = norm(email)
+    if not e:
+        return None, 'כתובת מייל לא תקינה'
+    r = _row(e)
+    r.manual = True
+    r.name = (name or '').strip()[:200] or r.name
+    r.phone = re.sub(r'[^\d+]', '', phone or '')[:40] or r.phone
+    r.note = (note or '').strip()[:300] or r.note
+    db.session.commit()
+    return r, None
 
 
 def rows(status=None, q=''):
@@ -184,6 +208,7 @@ def rows(status=None, q=''):
                 'last_delivered_at': r.last_delivered_at if r else None,
                 'bounce_reason': (r.bounce_reason or '') if r else '',
                 'sent_before': email in sent_before,
+                'manual': bool(r and r.manual),
                 'owners': own}
         if q:
             hay = ' '.join([email] + [o['name'] + ' ' + o['phone'] for o in own])

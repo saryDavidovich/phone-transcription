@@ -67,7 +67,16 @@
           <div style="display:flex;gap:10px;align-items:center">{% if l.url %}<a href="{{ l.url }}" style="font-size:12.5px">פתיחת ההודעה ←</a>{% endif %}
           <form method="POST" action="/admin/tasks/links/{{ l.id }}/delete" onsubmit="return confirm('להוציא את ההודעה מהמשימה?')"><input type="hidden" name="back" value="{{ url_for('admin.admin_task_edit', tid=t.id) }}"><button class="x" title="הוצאה מהמשימה">✕ הוצאה</button></form></div>
         </div>
-      {% else %}<div style="font-size:13px;color:var(--text2)">אין הודעות. אפשר לצרף מכל הודעה למנהל בכפתור "📌 למשימה".</div>{% endfor %}
+      {% else %}<div style="font-size:13px;color:var(--text2)">אין הודעות. אפשר לצרף מכל הודעה למנהל בכפתור "📌 למשימה", או להוסיף לקוח כאן למטה.</div>{% endfor %}
+      <form method="POST" action="{{ url_for('admin.admin_task_add_person', tid=t.id) }}" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px">➕ הוספת לקוח למשימה</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          <input name="phone" placeholder="טלפון" dir="ltr" style="text-align:right" required>
+          <input name="name" placeholder="שם (אם הוא לא לקוח במערכת)">
+        </div>
+        <input name="note" placeholder="הערה (רשות) - למשה ביקש..." style="margin-top:6px">
+        <button class="btn btn-ghost" style="margin-top:8px">הוספה</button>
+      </form>
     </div>
   </div>
 </div>

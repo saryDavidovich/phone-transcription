@@ -1002,6 +1002,11 @@ class EmailAddress(db.Model):
     last_event = db.Column(db.String(20))
     last_event_at = db.Column(db.DateTime)
     bounce_reason = db.Column(db.String(300))
+    # כתובת שהמנהל הוסיף ידנית (לא קיימת בשום מקום אחר במערכת) - עם שם וטלפון
+    manual = db.Column(db.Boolean, default=False)
+    name = db.Column(db.String(200))
+    phone = db.Column(db.String(40))
+    note = db.Column(db.String(300))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 

@@ -15,6 +15,9 @@
 table.er-t { width:100%; border-collapse:collapse; font-size:13px } table.er-t th { text-align:right; color:var(--text3); font-weight:600; padding:7px 8px; border-bottom:1px solid var(--border) }
 table.er-t td { padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top }
 .er-t .em { direction:ltr; unicode-bidi:isolate; font-family:monospace; font-size:12.5px } .mut { color:var(--text3) }
+.er-add label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--text2) }
+.er-add input { padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; font-size:13.5px; min-width:0 }
+@media (max-width:800px) { .er-add { grid-template-columns:1fr 1fr !important } }
 details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } details.er-help ol { font-size:13px; line-height:1.8; margin:6px 0 0; padding-inline-start:20px }
 </style>
 
@@ -34,6 +37,18 @@ details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } 
   </form>
   {% if last_sync %}<span class="mut" style="font-size:12px">נבדק לאחרונה: {{ last_sync }}</span>{% endif %}
 </div>
+
+<details class="er-card" {{ 'open' if not all_count }}>
+  <summary style="cursor:pointer;font-weight:700">➕ הוספת כתובת ידנית</summary>
+  <form method="POST" action="{{ url_for('admin.email_registry_add') }}" style="display:grid;grid-template-columns:2fr 1.3fr 1fr 1.5fr auto;gap:8px;align-items:end;margin-top:10px" class="er-add">
+    <label>מייל<input name="email" type="email" required dir="ltr" placeholder="name@example.com"></label>
+    <label>שם<input name="name"></label>
+    <label>טלפון<input name="phone" dir="ltr"></label>
+    <label>הערה<input name="note" placeholder="למשל: מכנס, מפרסום"></label>
+    <button class="btn btn-primary">הוספה</button>
+  </form>
+  <div class="mut" style="font-size:12px;margin-top:6px">הכתובת נכנסת לרשימה כ"טרם אומתה", ותסומן "אומתה" כשיימסר אליה מייל. אם הטלפון של לקוח קיים - היא תשויך לכרטיס שלו.</div>
+</details>
 
 <div class="er-card">
   <b>אישורי המסירה מ-SendGrid</b>
@@ -67,7 +82,8 @@ details.er-help summary { cursor:pointer; color:var(--accent); font-size:13px } 
             {% if o.phone and o.name %}<span class="mut" dir="ltr">{{ o.phone }}</span>{% endif %} <span class="mut" style="font-size:11.5px">· {{ o.type }}</span></div>{% endfor %}</td>
         <td>{{ r.delivered_count or '' }}</td>
         <td>{{ r.last_delivered_at | il_time('%d/%m/%Y') if r.last_delivered_at else '' }}</td>
-        <td class="mut" style="font-size:12px">{{ r.bounce_reason }}{% if r.status == 'unknown' and r.sent_before %}נשלח אליה מייל בעבר (לפני המעקב){% endif %}</td>
+        <td class="mut" style="font-size:12px">{{ r.bounce_reason }}{% if r.status == 'unknown' and r.sent_before %}נשלח אליה מייל בעבר (לפני המעקב){% endif %}
+          {% if r.manual %}<form method="POST" action="{{ url_for('admin.email_registry_remove_manual', email=r.email) }}" style="display:inline" onsubmit="return confirm('להסיר את הכתובת שנוספה ידנית?')"><button style="border:0;background:none;color:var(--text3);cursor:pointer;font-size:12px" title="הסרה">✕ הסרה</button></form>{% endif %}</td>
       </tr>
     {% else %}<tr><td colspan="6" class="mut">אין כתובות</td></tr>{% endfor %}
     </tbody>

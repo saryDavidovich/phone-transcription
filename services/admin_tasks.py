@@ -92,7 +92,8 @@ def payload(t):
 
 # ───────── הודעות שצורפו למשימה (admin_task_links) ─────────
 LINK_KINDS = {'phone': 'הודעה טלפונית', 'inbox': 'תיבה כללית', 'thread': 'הודעה מלקוח',
-              'nedarim': 'נדרים פלוס', 'institution': 'מוסד'}
+              'nedarim': 'נדרים פלוס', 'institution': 'מוסד',
+              'customer': 'לקוח (נוסף ידנית)', 'manual': 'איש קשר (נוסף ידנית)'}
 
 
 def links_payload(task_id):
