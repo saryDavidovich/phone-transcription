@@ -1,0 +1,60 @@
+{% extends 'admin/base.html' %}
+{% block title %}היסטוריית משימות{% endblock %}
+{% block page_title %}📜 היסטוריית משימות{% endblock %}
+{% block content %}
+<style>
+.th-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px }
+.th-bar input, .th-bar select { padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; font-size:13.5px }
+.th-list { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden }
+.th-item { display:flex; gap:12px; padding:10px 14px; border-bottom:1px solid var(--border); text-decoration:none; color:inherit; align-items:flex-start }
+.th-item:hover { background:var(--surface2) } .th-item:last-child { border-bottom:0 }
+.th-when { min-width:108px; font-size:12px; color:var(--text2) } .th-body { flex:1; min-width:0 }
+.th-title { font-size:14px; font-weight:600 } .th-sub { font-size:12px; color:var(--text2); margin-top:2px }
+.th-st { font-size:11px; padding:2px 8px; border-radius:9px; white-space:nowrap; font-weight:600 }
+.th-st.open { background:rgba(59,130,246,.15); color:#3b82f6 } .th-st.done { background:rgba(22,163,74,.15); color:#16a34a } .th-st.cancelled { background:var(--surface2); color:var(--text3) }
+.cat-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-left:5px; vertical-align:middle }
+.th-pages { display:flex; gap:6px; justify-content:center; margin-top:12px } .th-pages a, .th-pages span { padding:5px 11px; border-radius:8px; border:1px solid var(--border); font-size:13px; text-decoration:none; color:var(--text2) }
+.th-pages span { border-color:var(--accent); color:var(--text) }
+@media (max-width:640px) { .th-item { flex-direction:column; gap:4px } .th-when { min-width:0 } }
+</style>
+<form class="th-bar" method="get">
+  <input name="q" value="{{ q }}" placeholder="חיפוש: מילה, טלפון או שם לקוח" style="flex:1;min-width:200px;max-width:360px">
+  <select name="status" onchange="this.form.requestSubmit()">
+    <option value="">כל המצבים</option>
+    <option value="open" {{ 'selected' if st == 'open' }}>פתוחות</option>
+    <option value="done" {{ 'selected' if st == 'done' }}>בוצעו</option>
+    <option value="cancelled" {{ 'selected' if st == 'cancelled' }}>בוטלו</option>
+  </select>
+  <select name="cat" onchange="this.form.requestSubmit()">
+    <option value="">כל הצבעים</option>
+    {% for k, n, c in categories %}<option value="{{ k }}" {{ 'selected' if cat == k }}>{{ n }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-ghost">חיפוש</button>
+  <span style="flex:1"></span>
+  <a href="{{ url_for('admin.admin_tasks') }}" class="btn btn-ghost">← ללוח המשימות</a>
+</form>
+<div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">{{ total }} משימות{% if q %} עבור "{{ q }}"{% endif %} · לחיצה על משימה - עריכה, מועד חדש, תזכורת חוזרת, פתיחה מחדש</div>
+<div class="th-list">
+{% for t in tasks %}{% set c = cust.get(t.customer_id) %}{% set due = to_local(t.due_at) %}
+  <a class="th-item" href="{{ url_for('admin.admin_task_edit', tid=t.id) }}">
+    <div class="th-when">
+      {% if t.status == 'done' and t.done_at %}בוצעה {{ to_local(t.done_at).strftime('%d/%m/%y') }}
+      {% elif due %}{{ due.strftime('%d/%m/%y %H:%M') }}{% else %}🔁 {{ interval_label(t.interval_minutes) }}{% endif %}
+      <div style="font-size:11px;color:var(--text3)">נוצרה {{ to_local(t.created_at).strftime('%d/%m/%y') if t.created_at else '' }}</div>
+    </div>
+    <div class="th-body">
+      <div class="th-title"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}</div>
+      <div class="th-sub">
+        {% if c %}👤 {{ c.name or '' }} <span dir="ltr">{{ c.phone }}</span>{% endif %}
+        {% if links.get(t.id) %}{{ ' · ' if c }}📌 {{ links[t.id] }} הודעות{% endif %}
+        {% if t.done_note %}<div>✔ {{ t.done_note[:160] }}</div>{% elif t.details %}<div>{{ t.details[:160] }}</div>{% endif %}
+      </div>
+    </div>
+    <span class="th-st {{ t.status }}">{{ {'open':'פתוחה','done':'בוצעה','cancelled':'בוטלה'}.get(t.status, t.status) }}</span>
+  </a>
+{% else %}<div style="padding:14px;color:var(--text2)">לא נמצאו משימות</div>{% endfor %}
+</div>
+{% if pages > 1 %}<div class="th-pages">
+  {% for p in range(1, pages + 1) %}{% if p == page %}<span>{{ p }}</span>{% elif p <= 2 or p > pages - 2 or (p - page)|abs <= 2 %}<a href="{{ url_for('admin.admin_tasks_history', q=q, status=st, cat=cat, page=p) }}">{{ p }}</a>{% elif (p - page)|abs == 3 %}…{% endif %}{% endfor %}
+</div>{% endif %}
+{% endblock %}

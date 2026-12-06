@@ -5078,3 +5078,129 @@ def email_registry_export():
     return send_file(out, as_attachment=True, download_name=f'emails_{datetime.utcnow():%Y-%m-%d}.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
+
+# ───────────────────────── היסטוריית משימות ועריכה ─────────────────────────
+
+@admin_bp.route('/tasks/history')
+@login_required
+def admin_tasks_history():
+    """כל המשימות (פתוחות, שבוצעו ושבוטלו) - חיפוש, סינון ודפדוף. לחיצה על משימה פותחת עריכה."""
+    from services import admin_tasks as AT
+    from models import AdminTask, AdminTaskLink
+    from sqlalchemy import or_
+    q = (request.args.get('q') or '').strip()
+    st = request.args.get('status') or ''
+    cat = request.args.get('cat') or ''
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+    except ValueError:
+        page = 1
+    qry = AdminTask.query
+    if st in ('open', 'done', 'cancelled'):
+        qry = qry.filter(AdminTask.status == st)
+    if cat in AT.CAT_COLOR:
+        qry = qry.filter(AdminTask.category == cat)
+    if q:
+        like = f'%{q}%'
+        cids = [c.id for c in Customer.query.filter(or_(Customer.phone.ilike(like), Customer.name.ilike(like))).limit(200).all()]
+        link_tids = [t for (t,) in db.session.query(AdminTaskLink.task_id).filter(
+            or_(AdminTaskLink.phone.ilike(like), AdminTaskLink.label.ilike(like),
+                AdminTaskLink.customer_id.in_(cids or [-1]))).distinct().all()]
+        qry = qry.filter(or_(AdminTask.title.ilike(like), AdminTask.details.ilike(like), AdminTask.done_note.ilike(like),
+                             AdminTask.customer_id.in_(cids or [-1]), AdminTask.id.in_(link_tids or [-1])))
+    per = 40
+    total = qry.count()
+    tasks = (qry.order_by(func.coalesce(AdminTask.done_at, AdminTask.due_at, AdminTask.created_at).desc(), AdminTask.id.desc())
+             .offset((page - 1) * per).limit(per).all())
+    ids = [t.id for t in tasks]
+    links = dict(db.session.query(AdminTaskLink.task_id, func.count()).filter(AdminTaskLink.task_id.in_(ids or [-1]))
+                 .group_by(AdminTaskLink.task_id).all())
+    cust = {c.id: c for c in Customer.query.filter(Customer.id.in_([t.customer_id for t in tasks if t.customer_id] or [-1])).all()}
+    return render_template('admin/tasks_history.html', tasks=tasks, total=total, page=page, pages=max(1, -(-total // per)),
+                           q=q, st=st, cat=cat, links=links, cust=cust, to_local=AT.to_local, interval_label=AT.interval_label,
+                           categories=AT.CATEGORIES, cat_color=AT.CAT_COLOR, cat_name=AT.CAT_NAME)
+
+
+@admin_bp.route('/tasks/<int:tid>')
+@login_required
+def admin_task_edit(tid):
+    from services import admin_tasks as AT
+    from models import AdminTask
+    t = AdminTask.query.get_or_404(tid)
+    c = Customer.query.get(t.customer_id) if t.customer_id else None
+    loc = AT.to_local(t.due_at)
+    return render_template('admin/task_edit.html', t=t, customer=c, links=AT.links_payload(t.id),
+                           due_value=loc.strftime('%Y-%m-%dT%H:%M') if loc else '', to_local=AT.to_local,
+                           intervals=AT.INTERVALS, categories=AT.CATEGORIES, interval_label=AT.interval_label)
+
+
+@admin_bp.route('/tasks/<int:tid>/edit', methods=['POST'])
+@login_required
+def admin_task_save(tid):
+    """עריכת משימה (גם ישנה): כותרת, פירוט, צבע, לקוח, מועד או תזכורת חוזרת.
+    action=reopen - פותח מחדש משימה שבוצעה/בוטלה; action=duplicate - משימה חדשה זהה (עם ההודעות שצורפו)."""
+    from services import admin_tasks as AT
+    from models import AdminTask, AdminTaskLink
+    t = AdminTask.query.get_or_404(tid)
+    f = request.form
+    action = f.get('action') or 'save'
+    title = (f.get('title') or '').strip()[:200]
+    if not title:
+        flash('⚠ חובה לכתוב את המשימה')
+        return redirect(url_for('admin.admin_task_edit', tid=tid))
+    phone = re.sub(r'\D', '', f.get('customer_phone') or '')
+    cid = None
+    if phone:
+        cust = Customer.query.filter_by(phone=phone).first()
+        if not cust:
+            flash(f'⚠ לא נמצא לקוח עם הטלפון {phone} - שאר השינויים לא נשמרו')
+            return redirect(url_for('admin.admin_task_edit', tid=tid))
+        cid = cust.id
+    kind = 'reminder' if f.get('kind') == 'reminder' else 'scheduled'
+    due_local = None
+    if kind == 'scheduled':
+        try:
+            due_local = datetime.strptime(f.get('due') or '', '%Y-%m-%dT%H:%M')
+        except ValueError:
+            flash('⚠ במשימה עם מועד חובה לבחור תאריך ושעה')
+            return redirect(url_for('admin.admin_task_edit', tid=tid))
+    try:
+        interval = max(5, int(f.get('interval') or AT.DEFAULT_PHONE_INTERVAL))
+    except ValueError:
+        interval = AT.DEFAULT_PHONE_INTERVAL
+    cat = f.get('category') if f.get('category') in AT.CAT_COLOR else (t.category or 'general')
+    details = (f.get('details') or '').strip() or None
+
+    target = t
+    if action == 'duplicate':
+        target = AdminTask(source='web', created_at=datetime.utcnow())
+        db.session.add(target)
+    target.title, target.details, target.category, target.customer_id = title, details, cat, cid
+    old_due, old_kind, old_interval = t.due_at, t.kind, t.interval_minutes
+    target.kind = kind
+    if kind == 'scheduled':
+        target.due_at = AT.to_utc(due_local)
+        target.interval_minutes = None
+        target.next_remind_at = None
+    else:
+        target.interval_minutes = interval
+        if action == 'duplicate' or old_kind != 'reminder' or old_interval != interval or t.status != 'open' or action == 'reopen':
+            target.next_remind_at = datetime.utcnow() + timedelta(minutes=interval)
+        target.due_at = None
+    # מועד שהשתנה - שוב יקפוץ (וצינתוק חדש)
+    if action == 'duplicate' or target.due_at != old_due or target.kind != old_kind:
+        target.notified_at = None
+    if action in ('reopen', 'duplicate'):
+        target.status = 'open'
+        target.done_at = None
+        if action == 'duplicate':
+            target.done_note = None
+    db.session.flush()
+    if action == 'duplicate':
+        for l in AdminTaskLink.query.filter_by(task_id=t.id).all():
+            db.session.add(AdminTaskLink(task_id=target.id, kind=l.kind, ref_id=l.ref_id, customer_id=l.customer_id,
+                                         phone=l.phone, label=l.label, url=l.url))
+    db.session.commit()
+    flash({'reopen': '✔ המשימה נפתחה מחדש', 'duplicate': '✔ נוצרה משימה חדשה זהה'}.get(action, '✔ נשמר'))
+    return redirect(url_for('admin.admin_task_edit', tid=target.id))
+

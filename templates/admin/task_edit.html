@@ -1,0 +1,82 @@
+{% extends 'admin/base.html' %}
+{% block title %}משימה: {{ t.title }}{% endblock %}
+{% block page_title %}📋 משימה{% endblock %}
+{% block content %}
+<style>
+.te { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:14px } @media (max-width:900px) { .te { grid-template-columns:minmax(0,1fr) } }
+.te-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px }
+.te-card h3 { margin:0 0 10px; font-size:15px }
+.te label { display:block; font-size:12.5px; color:var(--text2); margin:10px 0 4px }
+.te input, .te textarea, .te select { width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text); font-family:inherit; font-size:14px }
+.te-kind { display:flex; gap:8px } .te-kind label { flex:1; margin:0; display:flex; gap:6px; align-items:center; padding:9px 10px; border:1px solid var(--border); border-radius:9px; cursor:pointer; color:var(--text) }
+.te-kind input { width:auto } .te-kind label:has(input:checked) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent) }
+.te-st { display:inline-block; font-size:12px; padding:3px 10px; border-radius:10px; font-weight:700 }
+.te-st.open { background:rgba(59,130,246,.15); color:#3b82f6 } .te-st.done { background:rgba(22,163,74,.15); color:#16a34a } .te-st.cancelled { background:var(--surface2); color:var(--text3) }
+.te-row { font-size:13px; padding:5px 0; border-bottom:1px dashed var(--border) } .te-row:last-child { border-bottom:0 } .te-row .k { color:var(--text3); font-size:12px }
+.te-link { padding:7px 0; border-top:1px solid var(--border); font-size:13px } .te-link a, .te a { color:var(--accent) } .te-link .x { border:0; background:none; color:var(--text3); cursor:pointer } .te-link .x:hover { color:#ef4444 }
+.te-btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px }
+</style>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+  <a href="{{ url_for('admin.admin_tasks_history') }}" class="btn btn-ghost">← להיסטוריה</a>
+  <a href="{{ url_for('admin.admin_tasks') }}" class="btn btn-ghost">ללוח המשימות</a>
+  <span class="te-st {{ t.status }}">{{ {'open':'פתוחה','done':'בוצעה','cancelled':'בוטלה'}.get(t.status, t.status) }}</span>
+</div>
+<div class="te">
+  <form class="te-card" method="POST" action="{{ url_for('admin.admin_task_save', tid=t.id) }}">
+    <h3>עריכה</h3>
+    <label>המשימה</label><input name="title" value="{{ t.title }}" maxlength="200" required>
+    <label>פירוט</label><textarea name="details" rows="3">{{ t.details or '' }}</textarea>
+    <label>לקוח (טלפון)</label>
+    <input name="customer_phone" value="{{ customer.phone if customer else '' }}" placeholder="טלפון של לקוח - רשות" dir="ltr" style="text-align:right">
+    {% if customer %}<div style="font-size:12.5px;margin-top:4px">👤 <a href="{{ url_for('admin.customer_detail', id=customer.id) }}">{{ customer.name or customer.phone }}</a> <span dir="ltr" style="color:var(--text2)">{{ customer.phone }}</span></div>{% endif %}
+    <label>סוג</label>
+    <div class="te-kind">
+      <label><input type="radio" name="kind" value="scheduled" {{ 'checked' if t.kind != 'reminder' }} onchange="teKind()"> 📅 במועד מסוים</label>
+      <label><input type="radio" name="kind" value="reminder" {{ 'checked' if t.kind == 'reminder' }} onchange="teKind()"> 🔁 תזכורת חוזרת</label>
+    </div>
+    <div id="teDue"><label>מתי</label><input type="datetime-local" name="due" value="{{ due_value }}"></div>
+    <div id="teInt"><label>כל כמה זמן לחזור</label><select name="interval">
+      {% for m, n in intervals %}<option value="{{ m }}" {{ 'selected' if t.interval_minutes == m }}>{{ n }}</option>{% endfor %}</select></div>
+    <label>צבע</label><select name="category">{% for k, n, c in categories %}<option value="{{ k }}" {{ 'selected' if (t.category or 'general') == k }}>{{ n }}</option>{% endfor %}</select>
+    <div class="te-btns">
+      {% if t.status == 'open' %}
+        <button class="btn btn-primary" name="action" value="save">שמירה</button>
+      {% else %}
+        <button class="btn btn-primary" name="action" value="reopen" title="המשימה חוזרת להיות פתוחה עם המועד / התזכורת שבחרת">↺ פתיחה מחדש</button>
+        <button class="btn btn-ghost" name="action" value="save" title="שומר את השינויים - המשימה נשארת {{ 'בוצעה' if t.status == 'done' else 'בוטלה' }}">שמירה בלי לפתוח</button>
+      {% endif %}
+      <button class="btn btn-ghost" name="action" value="duplicate" title="משימה חדשה עם אותם פרטים, אותו לקוח ואותן הודעות - עם המועד שבחרת">⧉ שכפול כמשימה חדשה</button>
+    </div>
+  </form>
+  <div>
+    <div class="te-card" style="margin-bottom:14px">
+      <h3>פרטים</h3>
+      <div class="te-row"><span class="k">נוצרה:</span> {{ to_local(t.created_at).strftime('%d/%m/%Y %H:%M') if t.created_at else '' }}{% if t.source == 'phone' %} · 📞 מהטלפון{% elif t.source == 'message' %} · 📌 מהודעה{% endif %}</div>
+      {% if t.kind == 'reminder' %}<div class="te-row"><span class="k">תזכורת:</span> 🔁 {{ interval_label(t.interval_minutes) }}{% if t.next_remind_at and t.status == 'open' %} · הבאה {{ to_local(t.next_remind_at).strftime('%d/%m %H:%M') }}{% endif %}</div>
+      {% elif t.due_at %}<div class="te-row"><span class="k">מועד:</span> {{ to_local(t.due_at).strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+      {% if t.done_at %}<div class="te-row"><span class="k">{{ 'בוצעה' if t.status == 'done' else 'נסגרה' }}:</span> {{ to_local(t.done_at).strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+      {% if t.done_note %}<div class="te-row"><span class="k">מה בוצע:</span> {{ t.done_note }}</div>{% endif %}
+      {% if t.rec_url %}<div class="te-row"><span class="k">הקלטה מהטלפון:</span> יש</div>{% endif %}
+    </div>
+    <div class="te-card">
+      <h3>📌 הודעות במשימה ({{ links|length }})</h3>
+      {% for l in links %}
+        <div class="te-link"><span style="font-size:11px;color:var(--text3)">{{ l.kind_name }}</span>
+          {% if l.customer_id %}<a href="/admin/customers/{{ l.customer_id }}"><b>{{ l.customer_name or l.phone }}</b></a>{% if l.customer_name and l.phone %} <span dir="ltr" style="color:var(--text2)">{{ l.phone }}</span>{% endif %}{% elif l.phone %}<b dir="ltr">{{ l.phone }}</b>{% endif %}
+          <div style="color:var(--text2);font-size:12.5px">{{ l.label[:220] }}</div>
+          <div style="display:flex;gap:10px;align-items:center">{% if l.url %}<a href="{{ l.url }}" style="font-size:12.5px">פתיחת ההודעה ←</a>{% endif %}
+          <form method="POST" action="/admin/tasks/links/{{ l.id }}/delete" onsubmit="return confirm('להוציא את ההודעה מהמשימה?')"><input type="hidden" name="back" value="{{ url_for('admin.admin_task_edit', tid=t.id) }}"><button class="x" title="הוצאה מהמשימה">✕ הוצאה</button></form></div>
+        </div>
+      {% else %}<div style="font-size:13px;color:var(--text2)">אין הודעות. אפשר לצרף מכל הודעה למנהל בכפתור "📌 למשימה".</div>{% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+window.teKind = function () {
+  var r = document.querySelector('input[name=kind]:checked').value;
+  document.getElementById('teDue').style.display = r === 'scheduled' ? '' : 'none';
+  document.getElementById('teInt').style.display = r === 'reminder' ? '' : 'none';
+};
+teKind();
+</script>
+{% endblock %}

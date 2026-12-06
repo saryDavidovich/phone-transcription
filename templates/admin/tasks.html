@@ -59,6 +59,7 @@
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <a href="{{ url_for('admin.admin_tasks', y=next_y, m=next_m) }}">← הבא</a>
       <a href="{{ url_for('admin.admin_tasks') }}">היום</a>
+      <a href="{{ url_for('admin.admin_tasks_history') }}" title="כל המשימות - גם שבוצעו ובוטלו: חיפוש, עריכה, פתיחה מחדש">📜 היסטוריה</a>
       <input type="date" id="calJump" class="form-input" style="width:150px;padding:4px 8px;font-size:13px" title="מעבר לתאריך"
              value="{{ picked.isoformat() if picked else '' }}" onchange="tkJump(this.value)">
     </div>
@@ -120,7 +121,7 @@
       {% for t in today %}{% set loc = to_local(t.due_at) %}
         <div class="tk-item">
           <div class="tk-when {% if t.due_at < now_utc %}tk-late{% endif %}">{{ loc.strftime('%d/%m %H:%M') }}</div>
-          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
+          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span><a href="{{ url_for('admin.admin_task_edit', tid=t.id) }}" style="color:inherit" title="פתיחה: עריכה, מועד חדש, תזכורת חוזרת, לקוח">{{ t.title }}</a>{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
             {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}
             {% set lk = task_links.get(t.id) %}{% if lk %}<details class="tk-links"><summary>📌 {{ lk|length }} הודעות במשימה</summary>
               {% for l in lk %}<div class="tk-link"><span class="k">{{ l.kind_name }}</span>
@@ -137,7 +138,7 @@
       {% for t in upcoming %}{% set loc = to_local(t.due_at) %}
         <div class="tk-item">
           <div class="tk-when">{{ loc.strftime('%d/%m %H:%M') }}</div>
-          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
+          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span><a href="{{ url_for('admin.admin_task_edit', tid=t.id) }}" style="color:inherit" title="פתיחה: עריכה, מועד חדש, תזכורת חוזרת, לקוח">{{ t.title }}</a>{% if t.source == 'phone' %} 📞{% endif %}{% if t.customer_id %} · <a href="{{ url_for('admin.customer_detail', id=t.customer_id) }}">{{ cust_names.get(t.customer_id, 'לקוח') }}</a>{% endif %}
             {% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}
             {% set lk = task_links.get(t.id) %}{% if lk %}<details class="tk-links"><summary>📌 {{ lk|length }} הודעות במשימה</summary>
               {% for l in lk %}<div class="tk-link"><span class="k">{{ l.kind_name }}</span>
@@ -156,7 +157,7 @@
       {% for t in reminders %}{% set nx = to_local(t.next_remind_at) %}
         <div class="tk-item">
           <div class="tk-when">{{ interval_label(t.interval_minutes) }}<br><span style="font-size:11px">הבאה: {{ nx.strftime('%d/%m %H:%M') }}</span></div>
-          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.source == 'phone' %} 📞{% endif %}{% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}</div>
+          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span><a href="{{ url_for('admin.admin_task_edit', tid=t.id) }}" style="color:inherit" title="פתיחה: עריכה, מועד חדש, תזכורת חוזרת, לקוח">{{ t.title }}</a>{% if t.source == 'phone' %} 📞{% endif %}{% if t.details %}<div class="d">{{ t.details }}</div>{% endif %}</div>
           <div class="tk-actions">
             <form method="POST" action="{{ url_for('admin.admin_task_done', tid=t.id) }}"><button class="btn btn-ghost" type="submit">✔</button></form>
             <form method="POST" action="{{ url_for('admin.admin_task_cancel', tid=t.id) }}" onsubmit="return confirm('למחוק את התזכורת?')"><button class="btn btn-ghost" type="submit">🗑️</button></form>
@@ -169,7 +170,7 @@
       {% for t in done %}
         <div class="tk-item">
           <div class="tk-when">{{ to_local(t.done_at).strftime('%d/%m %H:%M') if t.done_at else '' }}</div>
-          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span>{{ t.title }}{% if t.done_note %}<div class="d">✔ {{ t.done_note }}</div>{% endif %}</div>
+          <div class="tk-body"><span class="cat-dot" style="background:{{ cat_color.get(t.category or 'general', '#64748b') }}"></span><a href="{{ url_for('admin.admin_task_edit', tid=t.id) }}" style="color:inherit" title="פתיחה: עריכה, מועד חדש, תזכורת חוזרת, לקוח">{{ t.title }}</a>{% if t.done_note %}<div class="d">✔ {{ t.done_note }}</div>{% endif %}</div>
         </div>
       {% else %}<div class="tk-empty">עוד לא בוצעו משימות.</div>{% endfor %}
     </div>
