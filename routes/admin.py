@@ -1064,6 +1064,36 @@ def _promo_line(customer):
     return txt + (' (המבצע לכל הלקוחות)' if st['scope'] == 'all' else '')
 
 
+def _customer_admin_messages(customer):
+    """כל ההודעות למנהל שהגיעו מהלקוח (מכל הטלפונים שלו): הודעות טלפון/מערכת ונדרים פלוס - לכרטיס הלקוח."""
+    from models import NedarimMessage, CustomerPhone
+    from sqlalchemy import or_, and_
+    phones = {customer.phone} if customer.phone else set()
+    phones |= {p.phone for p in CustomerPhone.query.filter_by(customer_id=customer.id).all() if p.phone}
+    if not phones:
+        return []
+    out = []
+    for m in (ManagerMessage.query.filter(ManagerMessage.phone.in_(list(phones)),
+                                          or_(and_(ManagerMessage.rec_url.isnot(None), ManagerMessage.rec_url != ''),
+                                              ManagerMessage.source != 'ivr'))
+              .order_by(ManagerMessage.created_at.desc()).limit(100).all()):
+        out.append({'kind': 'phone', 'id': m.id, 'at': m.created_at, 'source': m.source or '', 'phone': m.phone,
+                    'text': m.transcript or '', 'note': m.admin_note or '', 'status': m.status,
+                    'new': m.status == 'new', 'open': m.status != 'done', 'has_audio': bool(m.rec_url)})
+    tails = {re.sub(r'\D', '', p)[-9:] for p in phones if len(re.sub(r'\D', '', p)) >= 9}
+    if tails:
+        for m in (NedarimMessage.query.filter(or_(*[NedarimMessage.client_phone.ilike(f'%{t[-7:]}%') for t in tails]))
+                  .order_by(NedarimMessage.created_at.desc()).limit(50).all()):
+            if re.sub(r'\D', '', m.client_phone or '')[-9:] not in tails:
+                continue
+            out.append({'kind': 'nedarim', 'id': m.id, 'at': m.created_at, 'source': 'nedarim', 'phone': m.client_phone,
+                        'text': m.message or ('הודעה קולית' if m.record_file else ''), 'note': m.handled_note or '',
+                        'status': 'done' if m.is_read else 'new', 'new': not m.is_read, 'open': not m.is_read,
+                        'has_audio': False})
+    out.sort(key=lambda r: r['at'] or datetime.min, reverse=True)
+    return out
+
+
 def _mail_and_tasks_for(customer):
     """לכרטיס הלקוח: אנשי קשר, מיילים ששלח מהטלפון (עם התגובות), ומשימות."""
     from models import CustomerContact, OutgoingEmail, EmailReply, CustomerTask
@@ -1092,7 +1122,8 @@ def _mail_and_tasks_for(customer):
     mail_threads = sorted(threads.values(), key=lambda t: t['last'], reverse=True)
     tasks = (CustomerTask.query.filter(CustomerTask.customer_id == customer.id, CustomerTask.status != 'draft')
              .order_by(CustomerTask.created_at.desc()).limit(30).all())
-    return {'contacts': CustomerContact.query.filter_by(customer_id=customer.id).order_by(CustomerContact.id).all(),
+    return {'admin_msgs': _customer_admin_messages(customer),
+            'contacts': CustomerContact.query.filter_by(customer_id=customer.id).order_by(CustomerContact.id).all(),
             'outgoing_emails': outs, 'email_replies': replies, 'customer_tasks': tasks, 'mail_threads': mail_threads,
             'task_when': lambda t: TK.when_text(t.due_at, t.recurrence) if t.due_at else '—',
             'task_channels': TK.channels_he,
@@ -2469,12 +2500,10 @@ def manager_messages():
         and_(ManagerMessage.rec_url.isnot(None), ManagerMessage.rec_url != ''),
         ManagerMessage.source != 'ivr',
     ))
-    # ברירת מחדל: רק מה שעוד לא טופל (חדש + בטיפול). status=all - הכל
-    if 'status' not in request.args:
-        status_filter = 'open'
-    if status_filter == 'open':
-        query = query.filter(ManagerMessage.status.in_(['new', 'in_progress']))
-    elif status_filter and status_filter != 'all':
+    # ברירת מחדל: רק החדשות (לא "בטיפול" ולא "טופל"). status=all - הכל
+    if not status_filter:
+        status_filter = 'new'
+    if status_filter != 'all':
         query = query.filter_by(status=status_filter)
     counts = _message_tab_counts()
     q_search = (request.args.get('q') or '').strip()
@@ -2545,6 +2574,12 @@ def manager_messages():
                    nedarim_error=NM.last_error(), nedarim_last_poll=get_setting('nedarim_msgs_last_poll', ''),
                    nedarim_record_url=NM.RECORD_URL)
     return render_template('admin/manager_messages.html', **ctx)
+
+
+def _safe_back():
+    """חזרה לעמוד שממנו סומן "טופל" (למשל כרטיס הלקוח) - רק כתובת פנימית בממשק הניהול."""
+    b = (request.form.get('back') or '').strip()
+    return b if re.fullmatch(r'/admin/[\w\-/?=&#.%]*', b) else None
 
 
 def _search_admin_messages(q):
@@ -2647,7 +2682,7 @@ def nedarim_message_handled(id):
     m.handled_at = datetime.utcnow()
     db.session.commit()
     flash('✔ סומן כטופל')
-    return redirect(url_for('admin.manager_messages', tab='nedarim'))
+    return redirect(_safe_back() or url_for('admin.manager_messages', tab='nedarim'))
 
 
 def _message_tab_counts():
@@ -4172,7 +4207,9 @@ def manager_message_handled(id):
     msg.status = 'done'
     db.session.commit()
     flash('✔ סומן כטופל')
-    return redirect(url_for('admin.manager_messages', status=request.form.get('return_filter', '')))
+    if _safe_back():
+        return redirect(_safe_back())
+    return redirect(url_for('admin.manager_messages', status=request.form.get('return_filter') or None))
 
 
 @admin_bp.route('/inbox/<int:id>')
