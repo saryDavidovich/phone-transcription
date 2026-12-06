@@ -83,10 +83,70 @@ def _row(email):
     return r
 
 
+def owners_for(email):
+    """הבעלים של כתובת אחת (קל - בלי לאסוף את כל המערכת)."""
+    from models import Customer, CustomerPhone, CustomerContact, Institution, EmailAddress
+    from app import db
+    e = norm(email)
+    out = []
+    for c in Customer.query.filter(db.func.lower(Customer.email) == e).all():
+        out.append({'type': 'תלמיד מוסד' if c.institution_id else 'לקוח', 'name': c.name or '', 'phone': c.phone or '',
+                    'customer_id': c.id})
+    for p in CustomerPhone.query.filter(db.func.lower(CustomerPhone.email) == e).all():
+        c = Customer.query.get(p.customer_id)
+        out.append({'type': 'טלפון נוסף של לקוח', 'name': (c.name if c else '') or '', 'phone': p.phone or '',
+                    'customer_id': p.customer_id})
+    for k in CustomerContact.query.filter(db.func.lower(CustomerContact.email) == e).all():
+        c = Customer.query.get(k.customer_id)
+        out.append({'type': 'איש קשר של לקוח', 'name': (k.name or '') + (f' (של {c.name or c.phone})' if c else ''),
+                    'phone': (c.phone if c else '') or '', 'customer_id': k.customer_id})
+    for i in Institution.query.filter(db.or_(db.func.lower(Institution.email) == e,
+                                             db.func.lower(Institution.notify_email) == e)).all():
+        out.append({'type': 'מוסד', 'name': i.name or '', 'phone': getattr(i, 'phone', '') or '', 'customer_id': None})
+    if not out:
+        r = EmailAddress.query.filter_by(email=e).first()
+        if r and (r.owner_type or r.name):
+            out.append({'type': r.owner_type or 'הוסף ידנית', 'name': r.owner_name or r.name or '',
+                        'phone': r.owner_phone or r.phone or '', 'customer_id': r.owner_customer_id})
+    return out
+
+
+def notify_bounce(email):
+    """כתובת שנדחתה -> הודעה ב"הודעות למנהל" (לשונית טלפון), עם הלקוח, הסיבה בעברית והודעת השרת.
+    פעם אחת לכתובת בשבוע (לא מציפים כשאותה כתובת נדחית שוב ושוב)."""
+    from datetime import timedelta
+    from models import ManagerMessage, EmailAddress
+    from app import db
+    try:
+        e = norm(email)
+        r = EmailAddress.query.filter_by(email=e).first()
+        if not r:
+            return
+        since = datetime.utcnow() - timedelta(days=7)
+        if ManagerMessage.query.filter(ManagerMessage.source == 'email_bounce', ManagerMessage.email == e,
+                                       ManagerMessage.created_at > since).first():
+            return
+        own = owners_for(e)
+        first = next((o for o in own if o.get('customer_id')), own[0] if own else {})
+        who = '; '.join(f"{o['name'] or o['phone']} ({o['type']}{', ' + o['phone'] if o['phone'] and o['name'] else ''})"
+                        for o in own) or 'הכתובת לא שייכת לאף לקוח במערכת'
+        text = (f'✗ מייל ל-{e} לא נמסר: {reason_he(r.bounce_reason)}.\n'
+                f'שייכת ל: {who}.\n'
+                f'כדאי לעדכן את הלקוח ולתקן את הכתובת בכרטיס שלו.'
+                + (f'\n(הודעת השרת: {r.bounce_reason[:200]})' if r.bounce_reason else ''))
+        db.session.add(ManagerMessage(phone=(first.get('phone') or '—')[:20], name=(first.get('name') or None) and first['name'][:100],
+                                      email=e, source='email_bounce', status='new', transcript=text))
+        db.session.commit()
+    except Exception as ex:
+        db.session.rollback()
+        log.warning(f'email bounce notice failed for {email}: {ex}')
+
+
 def apply_events(events):
     """אירועים מ-SendGrid (רשימת dict). מחזיר כמה עודכנו."""
     from app import db
     n = 0
+    newly_bounced = []
     for ev in events or []:
         if not isinstance(ev, dict):
             continue
@@ -108,12 +168,16 @@ def apply_events(events):
             r.last_delivered_at = max(filter(None, [r.last_delivered_at, at]))
             r.bounce_reason = None
         else:
+            if r.status != 'bounced':
+                newly_bounced.append(email)
             r.status = 'bounced'
             r.bounce_reason = str(ev.get('reason') or ev.get('type') or kind)[:300]
         if not r.last_event_at or at >= r.last_event_at:
             r.last_event, r.last_event_at = kind, at
         n += 1
     db.session.commit()
+    for email in dict.fromkeys(newly_bounced):     # התראה למנהל - רק כשכתובת עוברת עכשיו ל"נדחתה"
+        notify_bounce(email)
     return n
 
 
@@ -126,7 +190,9 @@ def sync_suppressions():
     key = os.environ.get('SENDGRID_API_KEY')
     if not key:
         return 0, 'אין מפתח SendGrid בשרת'
+    from datetime import timedelta
     n = 0
+    fresh = []
     for path, why in (('bounces', 'החזיר (bounce)'), ('blocks', 'נחסם'), ('invalid_emails', 'כתובת לא תקינה'),
                       ('spam_reports', 'סימן כספאם')):
         offset = 0
@@ -151,6 +217,9 @@ def sync_suppressions():
                     at = None
                 if row.status == 'delivered' and row.last_delivered_at and at and row.last_delivered_at > at:
                     continue                          # נמסר אחרי הדחייה - הכתובת תקינה
+                # התראה למנהל רק על דחייה חדשה (מהיומיים האחרונים) - לא על כל ההיסטוריה בבדיקה הראשונה
+                if row.status != 'bounced' and at and at > datetime.utcnow() - timedelta(days=2):
+                    fresh.append(email)
                 row.status = 'bounced'
                 row.bounce_reason = (why + (f': {it.get("reason")}' if it.get('reason') else ''))[:300]
                 if at and (not row.last_event_at or at > row.last_event_at):
@@ -160,6 +229,8 @@ def sync_suppressions():
             if len(items) < 500:
                 break
             offset += 500
+    for email in dict.fromkeys(fresh):
+        notify_bounce(email)
     return n, None
 
 
