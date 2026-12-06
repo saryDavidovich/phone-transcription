@@ -41,6 +41,34 @@ def get_fax_provider():
 
 
 @admin_bp.context_processor
+def inject_email_reg():
+    """email_reg(כתובת) בתבניות - מצב המסירה של הכתובת במרשם (נטען פעם אחת לבקשה, רק כשמשתמשים בו)."""
+    def email_reg(e):
+        from flask import g
+        from services import email_registry as ER
+        e = ER.norm(e)
+        if not e:
+            return None
+        if not hasattr(g, '_email_reg'):
+            g._email_reg = {}
+        if e not in g._email_reg:
+            try:
+                from models import EmailAddress, OutgoingEmail
+                r = EmailAddress.query.filter_by(email=e).first()
+                sent = db.session.query(OutgoingEmail.id).filter(func.lower(OutgoingEmail.to_email) == e,
+                                                                 OutgoingEmail.status == 'sent').first() is not None
+                g._email_reg[e] = {'status': r.status if r else 'unknown', 'delivered_count': r.delivered_count if r else 0,
+                                   'last_delivered_at': r.last_delivered_at if r else None,
+                                   'bounce_reason': r.bounce_reason if r else '', 'last_event_at': r.last_event_at if r else None,
+                                   'sent_before': sent}
+            except Exception:
+                db.session.rollback()
+                g._email_reg[e] = None
+        return g._email_reg[e]
+    return {'email_reg': email_reg}
+
+
+@admin_bp.context_processor
 def inject_task_link_map():
     """task_link_map() בתבניות - איזו הודעה כבר צורפה למשימה פתוחה (נטען רק בעמודים שמשתמשים בו)."""
     def task_link_map():
