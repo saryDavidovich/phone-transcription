@@ -1,0 +1,79 @@
+{% extends "customer/base.html" %}
+{% from "institution/_icons.html" import ic %}
+{% from "customer/_call_steps.html" import call_steps with context %}
+{% block content %}
+<div class="auth-wrap" style="max-width:460px">
+  <div class="auth-brand">
+    <span class="logo-ic" style="width:42px;height:42px;border-radius:12px;">{{ ic('logo', 22, 2) }}</span>
+    <div><b>תמלול פון</b><span>האזור האישי</span></div>
+  </div>
+  <div class="card auth-card">
+    {% set nver = accs|selectattr('verified')|list|length %}
+    <div class="auth-head">
+      <span class="ic-box">{{ ic('users' if accs|length > 1 else 'phone', 20) }}</span>
+      <h1>{{ 'בחירת חשבון' if accs|length > 1 else 'אימות חד-פעמי' }}</h1>
+      <p>{% if accs|length > 1 %}למייל <b dir="ltr">{{ email }}</b> יש {{ accs|length }} חשבונות.{% else %}המייל <b dir="ltr">{{ email }}</b> רשום אצלנו בחשבון קיים.{% endif %}
+        {% if nver < accs|length %}<br>חשבון נפתח אחרי אימות <b>אחד</b> בשיחה ממספר הטלפון שלו - ומאז הוא פתוח תמיד.{% endif %}</p>
+    </div>
+    {% if not accs %}
+    <p class="hint" style="text-align:center">לא נמצא חשבון פעיל למייל הזה. <a href="{{ url_for('customer.signup') }}?step=start">הרשמה</a></p>
+    {% endif %}
+    <div class="acc-list">
+      {% for a in accs %}
+      {% if a.verified and a.allowed %}
+      <a class="acc ok" href="{{ url_for('customer.pick', enter=a.c.id) }}">
+        <span class="acc-ic">{{ ic('unlock', 18) }}</span>
+        <span class="acc-tx"><b>{% for ph in a.phones %}<bdi dir="ltr">{{ ph }}</bdi>{{ ' · ' if not loop.last }}{% else %}<bdi dir="ltr">{{ a.c.email }}</bdi>{% endfor %}</b><small>{{ a.c.name if a.c.name and a.c.name != a.c.email else 'חשבון מאומת' }}</small></span>
+        <span class="acc-go">כניסה {{ ic('chevron-left', 15) }}</span>
+      </a>
+      {% elif a.verified %}
+      <div class="acc off"><span class="acc-ic">{{ ic('ban', 18) }}</span>
+        <span class="acc-tx"><b>{% for ph in a.phones %}<bdi dir="ltr">{{ ph }}</bdi>{{ ' · ' if not loop.last }}{% endfor %}</b><small>האזור האישי עוד לא פתוח לחשבון הזה</small></span></div>
+      {% else %}
+      <button type="button" class="acc lock" data-lock>
+        <span class="acc-ic">{{ ic('lock', 18) }}</span>
+        <span class="acc-tx"><b>{% for ph in a.masked %}<bdi dir="ltr">{{ ph }}</bdi>{{ ' · ' if not loop.last }}{% else %}ללא מספר טלפון{% endfor %}</b><small>נעול - לחצו לאימות בשיחה</small></span>
+        <span class="acc-go">{{ ic('chevron-left', 15) }}</span>
+      </button>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% if nver < accs|length %}
+    <div class="vc-box" id="vcBox" {% if not waiting %}hidden{% endif %}>
+      {% if feature_on %}
+      {{ call_steps('מהמספר של החשבון שרוצים לפתוח' ~ (' (כל אחד ממספרי החשבון)' if accs|map(attribute='phones')|map('length')|max > 1 else ''), number, number_tel) }}
+      <div class="vc-wait"><span class="spin"></span> ממתינים לשיחה...</div>
+      {% else %}
+      <p class="hint">אימות בשיחה עוד לא פתוח. פנו אלינו ונפתח את החשבון.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+    <div class="auth-foot"><a href="{{ url_for('customer.logout') }}">יציאה</a><span>{{ nver }} מתוך {{ accs|length }} מאומתים</span></div>
+  </div>
+</div>
+{% include "customer/_auth_style.html" %}
+<script>
+(function () {
+  var box = document.getElementById('vcBox'), polling = false;
+  function poll() {
+    fetch('{{ url_for('customer.verify_status') }}', {headers: {'X-Requested-With': 'fetch'}, cache: 'no-store'})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.status === 'done') { location.reload(); return; }
+        if (d.status === 'pending') setTimeout(poll, 2500); else polling = false;
+      }).catch(function () { setTimeout(poll, 4000); });
+  }
+  function start() {
+    if (!box) return;
+    box.hidden = false; box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    {% if feature_on %}
+    fetch('{{ url_for('customer.pick_verify') }}', {method: 'POST', headers: {'X-CSRF-Token': '{{ csrf }}', 'X-Requested-With': 'fetch'}})
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d.error) { alert(d.error); return; } if (!polling) { polling = true; setTimeout(poll, 2000); } });
+    {% endif %}
+  }
+  document.querySelectorAll('[data-lock]').forEach(function (b) { b.addEventListener('click', start); });
+  {% if waiting %}polling = true; setTimeout(poll, 1500);{% elif nver == 0 and accs %}start();{% endif %}
+})();
+</script>
+{% endblock %}

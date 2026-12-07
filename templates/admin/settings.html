@@ -189,7 +189,7 @@
 
 <!-- ===== אזור אישי ===== -->
 <div class="card st-sec" id="customer-portal">
-  <div class="st-h">🔐 אזור אישי ללקוחות פרטיים {{ tip('כתובת /my. כניסה ראשונה בקוד למייל ובחירת סיסמה. רק ללקוח פרטי עם מייל. הטלפון של המנהל נכנס תמיד') }}</div>
+  <div class="st-h">🔐 אזור אישי ללקוחות פרטיים {{ tip('כתובת /my. הרשמה בטלפון (אימות בשיחה) או במייל / Google; מייל של חשבון קיים נפתח אחרי אימות אחד בשיחה מהטלפון של החשבון. הטלפון של המנהל נכנס תמיד') }}</div>
   <form method="post" action="{{ url_for('admin.customer_portal_mode_save') }}" class="st-row">
     <div><label class="form-label">מי יכול להיכנס {{ tip('סימון לקוח - בכרטיס הלקוח, בחלק האזור האישי') }}</label>
       <select class="form-input" name="mode" style="width:auto">
@@ -206,7 +206,7 @@
       </select></div>
     <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="signup" value="1" {{ 'checked' if portal.signup }}> הרשמה עצמית</label>
     <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="phone_link" value="1" {{ 'checked' if portal.phone_link }}> אימות טלפון בשיחה
-      {{ tip('הלקוח מחייג ומקיש 1 כדי לצרף את המספר לחשבון') }}</label>
+      {{ tip('הלקוח מחייג ומקיש 1 - כדי להירשם / להיכנס לאזור האישי עם הטלפון, לפתוח חשבון קיים מהמייל, או לצרף מספר לחשבון') }}</label>
     <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="auto_topup" value="1" {{ 'checked' if portal.auto_topup }}> טעינה אוטומטית
       {{ tip('כרטיס שמור בנדרים (הוראת קבע מוקפאת). דורש NEDARIM_API_KEY') }}</label>
     <button class="btn btn-primary" type="submit">💾 שמירה</button>

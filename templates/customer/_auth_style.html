@@ -7,6 +7,7 @@
 .auth-head { text-align:center; margin-bottom:18px; }
 .auth-head .ic-box { margin:0 auto 10px; width:44px; height:44px; border-radius:12px; }
 .auth-head h1 { margin:0 0 4px; font-size:20px; }
+.auth-head h1::after { display:none; }
 .auth-head p { font-size:13px; color:var(--text2); line-height:1.7; }
 .auth-tabs { display:flex; gap:4px; background:var(--surface2); border:1px solid var(--border); border-radius:11px; padding:4px; margin-bottom:16px; }
 .auth-tabs button { flex:1; border:0; background:none; border-radius:8px; padding:8px 6px; font-family:inherit; font-size:12.5px; font-weight:600; color:var(--text2); cursor:pointer; }
@@ -22,4 +23,37 @@
 .auth-alt a { color:var(--accent2); font-weight:700; text-decoration:none; }
 .auth-alt a.btn { color:var(--accent2); }
 .hp { position:absolute !important; left:-9999px !important; width:1px; height:1px; overflow:hidden; }
+.auth-alt { display:flex; flex-direction:column; gap:10px; align-items:stretch; }
+.auth-alt > span { font-size:13px; color:var(--text2); }
+.auth-alt .forgot { font-size:12.5px; color:var(--text3) !important; font-weight:600; }
+.g-btn { display:flex; align-items:center; justify-content:center; gap:10px; }
+.how { margin-top:14px; display:flex; flex-direction:column; gap:8px; font-size:12.5px; color:var(--text2); line-height:1.6; }
+.how > div { display:flex; gap:8px; align-items:flex-start; } .how svg { flex:0 0 auto; margin-top:3px; color:var(--accent2); }
+.call-steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.call-steps li { display:flex; gap:12px; align-items:flex-start; font-size:14px; line-height:1.7; }
+.call-steps .n { flex:0 0 26px; height:26px; border-radius:50%; background:var(--accent-soft, #eef2ff); color:var(--accent2); font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; margin-top:1px; }
+.call-num { display:inline-block; margin-top:4px; font-size:24px; font-weight:800; letter-spacing:1px; color:var(--accent2); text-decoration:none; }
+.call-note { margin:14px 0 0; font-size:12px; color:var(--text3); display:flex; gap:6px; align-items:flex-start; line-height:1.6; }
+.vc-wait { margin-top:16px; padding:10px 12px; border-radius:10px; background:var(--surface2); border:1px solid var(--border); font-size:13px; color:var(--text2); display:flex; align-items:center; gap:8px; }
+.vc-left { color:var(--text3); font-variant-numeric:tabular-nums; margin-inline-start:auto; }
+.spin { width:14px; height:14px; border-radius:50%; border:2px solid var(--border); border-top-color:var(--accent2); animation:vcspin .8s linear infinite; }
+@keyframes vcspin { to { transform:rotate(360deg); } }
+.vc-msg { display:none; flex-direction:column; align-items:center; gap:4px; text-align:center; padding:14px 0 4px; }
+.vc-msg b { font-size:16px; } .vc-msg span { font-size:13px; color:var(--text2); }
+.vc-done { color:#16a34a; } .vc-bad b { color:var(--text); } .vc-bad svg { color:#dc2626; }
+#vc[data-status="done"] .vc-done { display:flex; }
+#vc:not([data-status="pending"]) .vc-pending { display:none; }
+#vc[data-status="rejected"] .vc-bad[data-s="rejected"], #vc[data-status="conflict"] .vc-bad[data-s="conflict"], #vc[data-status="expired"] .vc-bad[data-s="expired"], #vc[data-status="none"] .vc-bad[data-s="expired"] { display:flex; }
+.acc-list { display:flex; flex-direction:column; gap:10px; }
+.acc { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--surface); text-decoration:none; color:inherit; font-family:inherit; text-align:right; width:100%; cursor:pointer; transition:border-color .15s, background .15s; }
+.acc:hover { border-color:var(--accent2); }
+.acc-ic { flex:0 0 36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+.acc.ok .acc-ic { background:rgba(22,163,74,.12); color:#16a34a; }
+.acc.lock .acc-ic { background:var(--surface2); color:var(--text3); }
+.acc.off { opacity:.6; cursor:default; } .acc.off .acc-ic { background:var(--surface2); color:var(--text3); }
+.acc-tx { flex:1; display:flex; flex-direction:column; min-width:0; }
+.acc-tx b { font-size:15px; letter-spacing:.5px; text-align:right; } .acc-tx small { font-size:12px; color:var(--text3); }
+.acc-go { font-size:12.5px; font-weight:700; color:var(--accent2); display:flex; align-items:center; gap:2px; white-space:nowrap; }
+.vc-box { margin-top:16px; padding:16px; border-radius:12px; background:var(--surface2); border:1px solid var(--border); }
+.vc-box .vc-wait { background:var(--surface); }
 </style>

@@ -1,0 +1,50 @@
+{% extends "customer/base.html" %}
+{% from "institution/_icons.html" import ic %}
+{% from "customer/_call_steps.html" import call_steps with context %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-brand">
+    <span class="logo-ic" style="width:42px;height:42px;border-radius:12px;">{{ ic('logo', 22, 2) }}</span>
+    <div><b>תמלול פון</b><span>האזור האישי</span></div>
+  </div>
+  <div class="card auth-card" id="vc" data-status="{{ req.status }}">
+    <div class="auth-head">
+      <span class="ic-box">{{ ic('phone', 20) }}</span>
+      <h1>אימות הטלפון</h1>
+      <p>כדי לוודא שהמספר <b dir="ltr">{{ req.phone }}</b> שלכם - שיחה קצרה אחת</p>
+    </div>
+    <div class="vc-pending">
+      {{ call_steps('מהמספר ' ~ req.phone, number, number_tel) }}
+      <div class="vc-wait"><span class="spin"></span> ממתינים לשיחה... <span class="vc-left" id="vcLeft"></span></div>
+    </div>
+    <div class="vc-msg vc-done">{{ ic('check', 22, 2.4) }}<b>אושר!</b><span>נכנסים לחשבון...</span></div>
+    <div class="vc-msg vc-bad" data-s="rejected">{{ ic('ban', 22) }}<b>הבקשה בוטלה בשיחה</b><span>לא התכוונתם? אפשר להתחיל שוב.</span></div>
+    <div class="vc-msg vc-bad" data-s="conflict">{{ ic('alert', 22) }}<b>למספר הזה אי אפשר לפתוח אזור אישי</b><span>לפרטים פנו אלינו.</span></div>
+    <div class="vc-msg vc-bad" data-s="expired">{{ ic('clock', 22) }}<b>תם הזמן לאימות</b><span>אפשר להתחיל שוב - זה לוקח דקה.</span></div>
+    <div class="auth-foot"><a href="{{ url_for('customer.signup') }}?step=start">התחלה מחדש</a><a href="{{ url_for('customer.login') }}">חזרה לכניסה</a></div>
+  </div>
+</div>
+{% include "customer/_auth_style.html" %}
+<script>
+(function () {
+  var box = document.getElementById('vc'), until = Date.now() + {{ ((req.expires_at - req.created_at).total_seconds() if req.status == 'pending' else 0)|int }} * 1000 - 5000;
+  function show(s, next) {
+    box.dataset.status = s;
+    if (s === 'done' && next) setTimeout(function () { location.href = next; }, 700);
+  }
+  function tick() {
+    var left = Math.max(0, Math.round((until - Date.now()) / 1000)), el = document.getElementById('vcLeft');
+    if (el) el.textContent = '(' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2) + ')';
+  }
+  function poll() {
+    if (box.dataset.status !== 'pending') return;
+    fetch('{{ url_for('customer.verify_status') }}', {headers: {'X-Requested-With': 'fetch'}, cache: 'no-store'})
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d.status === 'none') d.status = 'expired'; show(d.status, d.next); })
+      .catch(function () {})
+      .then(function () { if (box.dataset.status === 'pending') setTimeout(poll, 2500); });
+  }
+  tick(); setInterval(tick, 1000); setTimeout(poll, 2000);
+})();
+</script>
+{% endblock %}

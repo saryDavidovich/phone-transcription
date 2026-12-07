@@ -19,34 +19,32 @@
         <label for="code">הקוד מהמייל</label>
         <input class="input code-in" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus placeholder="••••••" dir="ltr">
       </div>
-      <button type="submit" class="btn btn-block">{{ ic('check', 16, 2.2) }} פתיחת החשבון</button>
+      <button type="submit" class="btn btn-block">{{ ic('check', 16, 2.2) }} המשך</button>
     </form>
     <div class="auth-foot"><a href="{{ url_for('customer.signup') }}?step=start">חזרה / מייל אחר</a><span>הקוד תקף ל-10 דקות</span></div>
     {% else %}
     <div class="auth-head">
-      <span class="ic-box">{{ ic('user', 20) }}</span>
-      <h1>הרשמה</h1>
-      <p>מעלים הקלטה או קישור ומקבלים תמלול מדויק.<br>משלמים רק על מה שמתמללים.</p>
+      <span class="ic-box">{{ ic('refresh' if reset else 'user-plus', 20) }}</span>
+      <h1>{{ 'איפוס סיסמה' if reset else 'הרשמה' }}</h1>
+      <p>{% if reset %}נאמת שזה אתם, ותבחרו סיסמה חדשה{% else %}כתבו טלפון או מייל - ונאמת אותם.<br>לקוחות קיימים: כתבו את הטלפון או המייל הרשומים אצלנו{% endif %}</p>
     </div>
     <form method="post" autocomplete="on">
       <input type="hidden" name="action" value="start">
       <input type="hidden" name="t0" value="{{ t0 }}">
       <div class="hp" aria-hidden="true" style="display:none"><input type="text" name="hpz_note" value="" tabindex="-1" autocomplete="new-password" data-lpignore="true" data-1p-ignore></div>
-      <div class="field"><label for="em">מייל</label>
-        <input class="input" type="email" id="em" name="email" required maxlength="200" autocomplete="email" dir="ltr" value="{{ form.email or '' }}"></div>
-      <div class="field"><label for="p1">סיסמה</label>
-        <input class="input" type="password" id="p1" name="password" required minlength="8" autocomplete="new-password">
-        <div class="hint">לפחות 8 תווים, עם ספרה ואות</div></div>
-      <div class="field"><label for="p2">הסיסמה שוב</label>
-        <input class="input" type="password" id="p2" name="password2" required minlength="8" autocomplete="new-password"></div>
-      <button type="submit" class="btn btn-block">{{ ic('send', 16) }} שליחת קוד אימות למייל</button>
+      <div class="field"><label for="ident">טלפון או מייל</label>
+        <input class="input" id="ident" name="identifier" required maxlength="200" autocomplete="username" dir="auto" value="{{ form.identifier or '' }}" placeholder="0501234567 / name@gmail.com" autofocus></div>
+      <button type="submit" class="btn btn-block">המשך {{ ic('chevron-left', 16) }}</button>
     </form>
+    <div class="how">
+      <div>{{ ic('phone', 15) }}<span><b>טלפון:</b> תתבקשו להתקשר מהמספר למערכת ולהקיש 1 - וזהו.</span></div>
+      <div>{{ ic('mail', 15) }}<span><b>מייל:</b> נשלח קוד למייל. אם המייל רשום בחשבון קיים - נאמת פעם אחת גם את הטלפון שלו.</span></div>
+    </div>
     {% if google_on %}
     <div class="or"><i></i><span>או</span><i></i></div>
-    <a href="{{ url_for('customer.google_start', mode='signup') }}" class="btn btn-secondary btn-block"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.2 29.5 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.2 29.5 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.4 0 10.3-2.1 14-5.5l-6.5-5.5c-2 1.4-4.6 2.3-7.5 2.3-5.2 0-9.6-3.3-11.3-8l-6.6 5.1C9.6 39.6 16.3 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.3-4 5.7l6.5 5.5C41.5 36 44 30.5 44 24c0-1.3-.1-2.7-.4-3.5z"/></svg>
-      הרשמה עם Google</a>
+    <a href="{{ url_for('customer.google_start', mode='signup') }}" class="btn btn-secondary btn-block g-btn">{% include "customer/_google_svg.html" %} {{ 'אימות עם Google' if reset else 'הרשמה עם Google' }}</a>
     {% endif %}
-    <div class="auth-alt">כבר יש לכם חשבון? <a href="{{ url_for('customer.login') }}">כניסה</a></div>
+    <div class="auth-alt" style="display:block">כבר רשומים? <a href="{{ url_for('customer.login') }}">כניסה</a></div>
     {% endif %}
   </div>
   <p class="auth-note">{{ ic('lock', 13) }} הפרטים נשמרים מוצפנים ולא מועברים לאף אחד.</p>

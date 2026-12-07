@@ -1,0 +1,8 @@
+{% macro call_steps(from_txt, number, number_tel) %}
+<ol class="call-steps">
+  <li><span class="n">1</span><span>מתקשרים <b>{{ from_txt }}</b> למספר<br><a class="call-num" href="tel:{{ number_tel }}" dir="ltr">{{ number }}</a></span></li>
+  <li><span class="n">2</span><span>בתחילת השיחה תישאלו אם אתם נכנסים לאתר - מקישים <b>1</b> לאישור (<b>2</b> לביטול)</span></li>
+  <li><span class="n">3</span><span>זהו. הדף הזה ייפתח מעצמו - אין צורך ללחוץ על כלום</span></li>
+</ol>
+<p class="call-note">{{ ic('info', 13) }}<span>המספר צריך להיות <b>גלוי</b> (לא חסוי), אחרת המערכת לא תזהה אותו.</span></p>
+{% endmacro %}

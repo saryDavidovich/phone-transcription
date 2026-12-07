@@ -350,6 +350,10 @@ def _install_gzip(app):
 
 def _migrate_db():
     statements = [
+        "ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMP",
+        # חשבונות ותיקים שכבר נכנסו (סיסמה / Google) - נחשבים מאומתים, כדי שלא יינעלו בעקבות שיטת הכניסה החדשה
+        "UPDATE customer_accounts SET phone_verified_at = COALESCE(last_login_at, created_at, now()) "
+        "WHERE phone_verified_at IS NULL AND (password_hash IS NOT NULL OR google_id IS NOT NULL)",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS transcription_tier VARCHAR(10) DEFAULT 'basic'",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS alefbot_job_id VARCHAR(100)",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS rec_url VARCHAR(500)",

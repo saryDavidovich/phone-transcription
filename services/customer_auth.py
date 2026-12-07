@@ -54,7 +54,9 @@ def _phones(c):
 
 
 def portal_allowed(c):
-    if not is_private_customer(c) or c.is_blocked or not (c.email or '').strip():
+    # צריך דרך לזהות את הלקוח: מייל, או טלפון שאומת בשיחה (נרשם עם טלפון בלבד)
+    has_id = (c.email or '').strip() or (c and c.account and c.account.phone_verified_at)
+    if not is_private_customer(c) or c.is_blocked or not has_id:
         return False
     if ADMIN_PHONE in _phones(c):
         return True

@@ -10,9 +10,8 @@
     {% if stage == 'code' %}
     <div class="auth-head">
       <span class="ic-box">{{ ic('mail', 20) }}</span>
-      <h1>{{ 'אימות מכשיר חדש' if purpose == 'device' else 'קוד כניסה' }}</h1>
-      <p>{% if hint %}שלחנו קוד בן 6 ספרות למייל <b dir="ltr">{{ hint }}</b>.{% else %}אם הפרטים רשומים אצלנו - שלחנו קוד בן 6 ספרות למייל הרשום.{% endif %}
-        {% if purpose == 'device' %}<br>זו כניסה ממכשיר שעוד לא אומת - פעם אחת בלבד.{% endif %}</p>
+      <h1>אימות מכשיר חדש</h1>
+      <p>שלחנו קוד בן 6 ספרות למייל <b dir="ltr">{{ hint }}</b>.<br>זו כניסה ממכשיר שעוד לא אומת - פעם אחת בלבד.</p>
     </div>
     <form method="post" autocomplete="off">
       <input type="hidden" name="action" value="verify">
@@ -22,54 +21,39 @@
       </div>
       <button type="submit" class="btn btn-block">{{ ic('check', 16, 2.2) }} כניסה</button>
     </form>
-    <div class="auth-foot"><a href="{{ url_for('customer.login') }}?step=start">חזרה / שליחה מחדש</a><span>הקוד תקף ל-10 דקות</span></div>
+    <div class="auth-foot"><a href="{{ url_for('customer.login') }}?step=start">חזרה</a><span>הקוד תקף ל-10 דקות</span></div>
 
     {% else %}
     <div class="auth-head">
       <span class="ic-box">{{ ic('lock', 20) }}</span>
-      <h1>כניסה לאזור האישי</h1>
-      <p>התמלולים שלך, היתרה וההגדרות - במקום אחד</p>
+      <h1>כניסה לשירות</h1>
+      <p>התמלולים, היתרה וההגדרות שלך - במקום אחד</p>
     </div>
-    <div class="auth-tabs" role="tablist">
-      <button type="button" class="on" data-t="pw">יש לי סיסמה</button>
-      <button type="button" data-t="code">כניסה ראשונה / שכחתי סיסמה</button>
-    </div>
-    <form method="post" class="auth-pane on" data-p="pw">
+    <form method="post">
       <input type="hidden" name="action" value="password">
       <div class="field"><label for="ident">מייל או טלפון</label>
-        <input class="input" id="ident" name="identifier" required autocomplete="username" value="{{ ident or '' }}" dir="auto"></div>
+        <input class="input" id="ident" name="identifier" required autocomplete="username" value="{{ ident or '' }}" dir="auto" placeholder="name@gmail.com / 0501234567"></div>
       <div class="field"><label for="pw">סיסמה</label>
         <input class="input" type="password" id="pw" name="password" required autocomplete="current-password"></div>
       <button type="submit" class="btn btn-block">כניסה</button>
     </form>
-    <form method="post" class="auth-pane" data-p="code">
-      <input type="hidden" name="action" value="send_code">
-      <p class="hint" style="margin:0 0 12px;">נשלח קוד חד-פעמי למייל שרשום אצלנו בחשבון. אחרי הכניסה תגדירו סיסמה.</p>
-      <div class="field"><label for="ident2">מייל או טלפון</label>
-        <input class="input" id="ident2" name="identifier" required autocomplete="username" dir="auto"></div>
-      <button type="submit" class="btn btn-block">{{ ic('send', 16) }} שליחת קוד למייל</button>
-    </form>
     {% if google_on %}
     <div class="or"><i></i><span>או</span><i></i></div>
-    <a href="{{ url_for('customer.google_start') }}" class="btn btn-secondary btn-block">
-      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.2 29.5 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.2 29.5 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.4 0 10.3-2.1 14-5.5l-6.5-5.5c-2 1.4-4.6 2.3-7.5 2.3-5.2 0-9.6-3.3-11.3-8l-6.6 5.1C9.6 39.6 16.3 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.3-4 5.7l6.5 5.5C41.5 36 44 30.5 44 24c0-1.3-.1-2.7-.4-3.5z"/></svg>
-      כניסה עם Google
-    </a>
-    <p class="hint" style="text-align:center;">Google עובד אחרי שקישרתם אותו בהגדרות ← אבטחה</p>
+    <a href="{{ url_for('customer.google_start') }}" class="btn btn-secondary btn-block g-btn">{% include "customer/_google_svg.html" %} כניסה עם Google</a>
     {% endif %}
-    {% if signup_on %}<div class="auth-alt"><a class="btn btn-secondary btn-block" href="{{ url_for('customer.signup') }}">הרשמה</a></div>{% endif %}
+    {% if signup_on %}
+    <div class="auth-alt">
+      <span>עוד אין לכם חשבון באתר?</span>
+      <a class="btn btn-secondary btn-block" href="{{ url_for('customer.signup') }}?step=start">{{ ic('user-plus', 16) }} הרשמה</a>
+      <a class="forgot" href="{{ url_for('customer.signup', reset=1) }}">שכחתי סיסמה</a>
+    </div>
+    {% endif %}
     {% endif %}
   </div>
-  <p class="auth-note">{{ ic('lock', 13) }} חיבור מוצפן. ממכשיר חדש תמיד נדרש גם קוד למייל.</p>
+  <p class="auth-note">{{ ic('lock', 13) }} חיבור מוצפן. ממכשיר חדש נדרש אימות נוסף.</p>
 </div>
 {% include "customer/_auth_style.html" %}
 <script>
-document.querySelectorAll('.auth-tabs button').forEach(function (b) {
-  b.addEventListener('click', function () {
-    document.querySelectorAll('.auth-tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    document.querySelectorAll('.auth-pane').forEach(function (p) { p.classList.toggle('on', p.dataset.p === b.dataset.t); });
-  });
-});
 var ci = document.getElementById('code');
 if (ci) ci.addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); if (this.value.length === 6) this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit(); });
 </script>

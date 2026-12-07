@@ -87,7 +87,8 @@ def _staff_session():
     return None
 
 
-_GUARDED = ('customer.login', 'customer.signup', 'customer.google_start', 'customer.google_callback')
+_GUARDED = ('customer.login', 'customer.signup', 'customer.google_start', 'customer.google_callback',
+            'customer.pick', 'customer.verify_call')
 
 
 @customer_bp.before_request
@@ -161,12 +162,18 @@ def _finish_login(c, method, trust=True):
     acc = CA.account_for(c)
     CA.clear_fails(acc)
     acc.last_login_at = datetime.utcnow()
+    if not acc.phone_verified_at:
+        acc.phone_verified_at = datetime.utcnow()      # נכנס בדרך מאומתת - מעכשיו פתוח גם מהמייל
     new_device = CA.device_trusted(c) is None
-    must_pw = not acc.password_hash and not acc.google_id     # נרשם עם Google - נכנס עם Google, בלי סיסמה
+    reset = bool(session.get('cust_reset'))
+    must_pw = (not acc.password_hash and not acc.google_id) or reset   # נרשם עם Google - נכנס עם Google, בלי סיסמה
+    ident = _ident()
     db.session.commit()
     session.clear()
     login_user(c)
     CA.mark_session(c)
+    if ident and _ident_multi(ident):
+        session['cust_ident'] = dict(ident, **{'in': True})                 # לבחירת חשבון אחר של אותו מייל בלי להתחבר שוב
     if must_pw:
         session['cust_must_pw'] = True
     CA.log_login(c, method, True)
@@ -179,9 +186,51 @@ def _finish_login(c, method, trust=True):
     return resp
 
 
-def _alert_new_login(c, method):
+# --------------------------------------------------------------------------- זהות (מייל) ובחירת חשבון
+IDENT_MINUTES = 30
+
+
+def _ident():
+    st = session.get('cust_ident') or {}
+    logged = current_user.is_authenticated and current_user.__class__.__name__ == 'Customer'
+    if st and st.get('in') and logged:
+        return st                                     # בתוך חשבון מחובר - "החלפת חשבון" תקפה כל עוד מחוברים
+    if st and (datetime.utcnow().timestamp() - st.get('ts', 0)) > IDENT_MINUTES * 60:
+        session.pop('cust_ident', None)
+        return {}
+    return st
+
+
+def _ident_multi(st):
+    from services import portal_verify as PV
     try:
-        how = {'password': 'סיסמה + קוד למייל', 'google': 'חשבון Google', 'code': 'קוד למייל'}.get(method, method)
+        return len(PV.accounts_for_email(st.get('email'), st.get('ids') or ())) > 1
+    except Exception:
+        return False
+
+
+def _set_ident(email, method, extra_ids=()):
+    session['cust_ident'] = {'email': (email or '').lower(), 'method': method, 'ids': list(extra_ids)[:10],
+                             'ts': datetime.utcnow().timestamp()}
+
+
+def _enter_ident():
+    """אחרי שהמייל אומת (סיסמה / קוד / Google): חשבון מאומת אחד - נכנסים; אחרת - בחירת חשבון."""
+    from services import portal_verify as PV
+    st = _ident()
+    accs = [a for a in PV.accounts_for_email(st.get('email'), st.get('ids') or ()) if a['allowed'] or not a['verified']]
+    ok = [a for a in accs if a['verified'] and a['allowed']]
+    if len(ok) == 1 and len(accs) == 1:
+        return _finish_login(ok[0]['c'], st.get('method') or 'password')
+    return redirect(url_for('customer.pick'))
+
+
+def _alert_new_login(c, method):
+    if not (c.email or '').strip():
+        return
+    try:
+        how = {'password': 'סיסמה + קוד למייל', 'google': 'חשבון Google', 'code': 'קוד למייל',
+               'call': 'אימות בשיחה'}.get(method, method)
         body = (f'<p style="line-height:1.8">שלום {c.name or ""},</p>'
                 f'<p style="line-height:1.8">בוצעה כניסה לאזור האישי שלך ממכשיר חדש: <b>{CA.device_label()}</b>, '
                 f'{_loc(datetime.utcnow())} ({how}).</p>'
@@ -200,63 +249,80 @@ def _send_bg(to, subject, title, body):
         log.exception('customer mail failed')
 
 
+MSG_NOT_REGISTERED = ('לא מצאנו חשבון רשום עם הפרטים האלה, או שהסיסמה שגויה. '
+                      'אם עוד לא נרשמתם, או ששכחתם סיסמה - לחצו "הרשמה" ונאמת אתכם.')
+
+
+def _email_candidates(email):
+    """חשבונות של המייל שאפשר להיכנס אליהם בסיסמה (רשומים ומאומתים)."""
+    from services import portal_verify as PV
+    return [a['c'] for a in PV.accounts_for_email(email) if a['verified'] and a['allowed']
+            and a['c'].account and a['c'].account.password_hash]
+
+
 @customer_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated and current_user.__class__.__name__ == 'Customer' and request.method == 'GET':
         return redirect(url_for('customer.dashboard'))
     from services import security as sec
+    from services import portal_verify as PV
     ip = sec.client_ip()
-    st = _login_state()
-    stage = 'code' if st.get('cid') and request.args.get('step') != 'start' else 'start'
     if request.args.get('step') == 'start':
         session.pop('cust_login', None)
+    google_on = bool(os.environ.get('GOOGLE_OAUTH_CLIENT_ID'))
+
+    def page(**kw):
+        st = _login_state()
+        return render_template('customer/login.html', stage=kw.pop('stage', 'code' if st.get('cid') else 'start'),
+                               hint=st.get('hint', ''), purpose=st.get('purpose'), google_on=google_on,
+                               signup_on=_signup_on(), **kw)
 
     if request.method == 'POST':
         action = request.form.get('action')
-        generic = 'פרטי ההתחברות שגויים (אם זו הכניסה הראשונה - בחרו "כניסה ראשונה / שכחתי סיסמה")'
 
-        if action in ('password', 'send_code'):
+        if action == 'password':
+            ident = (request.form.get('identifier') or '').strip()[:200]
+            pw = request.form.get('password') or ''
             if not _rate('cl-ip:' + ip, 15, 15 * 60):
                 flash('יותר מדי ניסיונות. נסו שוב בעוד רבע שעה.')
-                return render_template('customer/login.html', stage='start')
-            ident = (request.form.get('identifier') or '').strip()
-            c = CA.find_customer(ident)
-            allowed = bool(c) and CA.portal_allowed(c)
-            acc = CA.account_for(c, create=allowed) if allowed else None
-
-            if action == 'send_code':
-                # תמיד אותה תשובה - לא חושפים אם החשבון קיים
-                if allowed and not CA.locked(acc) and _rate(f'cl-send:{c.id}', 4, 15 * 60):
-                    _start_code(c, 'login', hint=_mask_email(c.email))
-                else:
-                    session['cust_login'] = {'cid': 0, 'purpose': 'login', 'ts': datetime.utcnow().timestamp(), 'hint': ''}
-                flash('אם הפרטים רשומים אצלנו והאזור האישי פתוח עבורכם - נשלח קוד למייל הרשום')
-                return redirect(url_for('customer.login'))
-
-            pw = request.form.get('password') or ''
-            if not allowed or not acc or not acc.password_hash:
+                return page(stage='start', ident=ident)
+            if '@' in ident:
+                cands = _email_candidates(ident)
+            else:
+                c1 = CA.find_customer(ident)
+                cands = [c1] if (c1 and CA.portal_allowed(c1) and c1.account and c1.account.password_hash) else []
+            if any(CA.locked(c.account) for c in cands):
+                flash('החשבון ננעל זמנית בגלל ניסיונות שגויים. נסו שוב בעוד רבע שעה.')
+                return page(stage='start', ident=ident)
+            match = next((c for c in cands if check_password_hash(c.account.password_hash, pw)), None)
+            if not cands:
                 check_password_hash(_DUMMY_HASH, pw)          # אותו זמן תגובה - לא חושפים אם החשבון קיים
-                if c and acc:
+            if not match:
+                for c in cands:
+                    CA.register_fail(c.account)
                     CA.log_login(c, 'password', False)
-                flash(generic)
-                return render_template('customer/login.html', stage='start', ident=ident)
-            if CA.locked(acc):
-                flash('החשבון ננעל זמנית בגלל ניסיונות שגויים. נסו שוב בעוד רבע שעה, או היכנסו בקוד למייל.')
-                return render_template('customer/login.html', stage='start', ident=ident)
-            if not check_password_hash(acc.password_hash, pw):
-                CA.register_fail(acc)
                 db.session.commit()
-                CA.log_login(c, 'password', False)
-                flash(generic)
-                return render_template('customer/login.html', stage='start', ident=ident)
-            # סיסמה נכונה. ממכשיר מוכר - נכנסים; ממכשיר חדש - גם קוד למייל
-            if CA.device_trusted(c):
-                return _finish_login(c, 'password')
-            if not _rate(f'cl-send:{c.id}', 4, 15 * 60):
-                flash('נשלחו יותר מדי קודים. נסו שוב בעוד רבע שעה.')
-                return render_template('customer/login.html', stage='start', ident=ident)
-            _start_code(c, 'device', hint=_mask_email(c.email), pw_ok=True)
-            return redirect(url_for('customer.login'))
+                flash(MSG_NOT_REGISTERED)
+                return page(stage='start', ident=ident)
+            trusted = any(CA.device_trusted(c) for c in cands)
+            if trusted and '@' in ident:
+                _set_ident(ident, 'password')
+                return _enter_ident()
+            if trusted:
+                return _finish_login(match, 'password')
+            # מכשיר חדש: קוד למייל, ואם אין מייל (נרשם עם טלפון) - אימות בשיחה
+            if (match.email or '').strip():
+                if not _rate(f'cl-send:{match.id}', 4, 15 * 60):
+                    flash('נשלחו יותר מדי קודים. נסו שוב בעוד רבע שעה.')
+                    return page(stage='start', ident=ident)
+                _start_code(match, 'device', hint=_mask_email(match.email), pw_ok=True,
+                            ident_email=ident.lower() if '@' in ident else '')
+                return redirect(url_for('customer.login'))
+            if not PV.enabled_for(match.phone):
+                flash('כניסה ממכשיר חדש דורשת אימות בשיחה, שעדיין לא פתוח. פנו אלינו.')
+                return page(stage='start', ident=ident)
+            PV.start('phone', phone=match.phone)
+            return redirect(url_for('customer.verify_call'))
 
         if action == 'verify':
             st = _login_state()
@@ -266,7 +332,7 @@ def login():
                 session.pop('cust_login', None)
                 return redirect(url_for('customer.login'))
             c = Customer.query.get(st.get('cid') or 0)
-            if not c or not CA.portal_allowed(c) or (st.get('purpose') == 'device' and not st.get('pw_ok')):
+            if not c or not CA.portal_allowed(c) or not st.get('pw_ok'):
                 flash('הקוד שגוי או שפג תוקפו')
                 return redirect(url_for('customer.login'))
             acc = CA.account_for(c)
@@ -280,12 +346,93 @@ def login():
                 flash('הקוד שגוי או שפג תוקפו')
                 return redirect(url_for('customer.login'))
             db.session.commit()
-            return _finish_login(c, 'password' if st.get('purpose') == 'device' else 'code')
+            session.pop('cust_login', None)
+            if st.get('ident_email'):                 # נכנס עם מייל - הזהות הוכחה רק עכשיו
+                _set_ident(st['ident_email'], 'password')
+                return _enter_ident()
+            return _finish_login(c, 'password')
 
-    st = _login_state()
-    google_on = bool(os.environ.get('GOOGLE_OAUTH_CLIENT_ID'))
-    return render_template('customer/login.html', stage=stage if st else 'start', hint=st.get('hint', ''),
-                           purpose=st.get('purpose'), google_on=google_on, signup_on=_signup_on())
+    return page()
+
+
+# --------------------------------------------------------------------------- בחירת חשבון (מייל עם כמה חשבונות)
+@customer_bp.route('/accounts')
+def pick():
+    from services import portal_verify as PV
+    st = _ident()
+    if not st:
+        return redirect(url_for('customer.login'))
+    accs = PV.accounts_for_email(st.get('email'), st.get('ids') or ())
+    enter = request.args.get('enter', type=int)
+    if current_user.is_authenticated and current_user.__class__.__name__ == 'Customer' and enter == current_user.id:
+        return redirect(url_for('customer.dashboard'))
+    if enter:
+        a = next((x for x in accs if x['c'].id == enter), None)
+        if a and a['verified'] and a['allowed']:
+            return _finish_login(a['c'], st.get('method') or 'password')
+        flash('החשבון הזה עוד לא אומת')
+        return redirect(url_for('customer.pick'))
+    req = PV.mine()
+    waiting = bool(req and req.kind == 'email' and req.status == 'pending' and req.email == st.get('email'))
+    return render_template('customer/pick.html', accs=accs, email=st.get('email'), waiting=waiting,
+                           number=PV.SYSTEM_NUMBER_DISPLAY, number_tel=PV.SYSTEM_NUMBER, minutes=PV.MINUTES,
+                           csrf=CA.csrf_token(), feature_on=PV.feature_on() or any(
+                               PV.enabled_for(p) for a in accs for p in a['phones']))
+
+
+@customer_bp.route('/accounts/verify', methods=['POST'])
+def pick_verify():
+    """פתיחת אימות בשיחה לחשבונות של המייל (שיחה מכל אחד מהמספרים שלהם)."""
+    from services import portal_verify as PV
+    st = _ident()
+    if not st or not CA.csrf_ok():
+        return jsonify({'error': 'יש להתחיל מחדש'}), 400
+    if not _rate('pv-start:' + st.get('email', ''), 6, 60 * 60):
+        return jsonify({'error': 'יותר מדי בקשות. נסו שוב בעוד שעה'}), 429
+    req = PV.mine()
+    if not (req and req.kind == 'email' and req.status == 'pending' and req.email == st.get('email')):
+        PV.start('email', email=st.get('email'))
+    return jsonify({'ok': True})
+
+
+# --------------------------------------------------------------------------- אימות בשיחה
+@customer_bp.route('/verify-call')
+def verify_call():
+    from services import portal_verify as PV
+    req = PV.mine()
+    if not req or req.kind != 'phone':
+        return redirect(url_for('customer.login'))
+    db.session.commit()
+    return render_template('customer/verify_call.html', req=req, number=PV.SYSTEM_NUMBER_DISPLAY,
+                           number_tel=PV.SYSTEM_NUMBER, minutes=PV.MINUTES)
+
+
+@customer_bp.route('/verify-call/status')
+def verify_status():
+    from services import portal_verify as PV
+    req = PV.mine()
+    if not req:
+        return jsonify({'status': 'none'})
+    db.session.commit()
+    out = {'status': req.status}
+    if req.status == 'done':
+        out['next'] = url_for('customer.verify_finish') if req.kind == 'phone' else url_for('customer.pick')
+    return jsonify(out)
+
+
+@customer_bp.route('/verify-call/finish')
+def verify_finish():
+    """הטלפון אישר בשיחה - נכנסים לחשבון (רק בדפדפן שפתח את הבקשה)."""
+    from services import portal_verify as PV
+    req = PV.mine()
+    if not req or req.kind != 'phone' or req.status != 'done':
+        return redirect(url_for('customer.login'))
+    c = Customer.query.get(req.customer_id or 0)
+    PV.forget()
+    if not c or not CA.portal_allowed(c):
+        flash('האזור האישי עוד לא פתוח עבור החשבון הזה. פנו אלינו.')
+        return redirect(url_for('customer.login'))
+    return _finish_login(c, 'call')
 
 
 @customer_bp.route('/set-password', methods=['GET', 'POST'])
@@ -326,21 +473,8 @@ def _signup_hash(email, code):
 
 _EMAIL_RE = re.compile(r'^[^@\s<>"\'`]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}$')
 
-MSG_EMAIL_HAS_ACCOUNT = ('כתובת המייל הזו כבר רשומה אצלנו, יש לה חשבון קיים. אין צורך להירשם שוב: '
-                         'בדף הכניסה בחרו "כניסה ראשונה / שכחתי סיסמה" ונשלח לכם קוד למייל הזה.')
 MSG_EMAIL_TAKEN = ('כתובת המייל הזו כבר רשומה אצלנו על שם משתמש אחר (למשל תלמיד של מוסד), ולכן אי אפשר '
                    'לפתוח איתה חשבון חדש. אפשר להירשם עם כתובת מייל אחרת, או לכתוב לנו ונסדר את זה.')
-
-
-def _email_status(email):
-    """None - פנוי; אחרת הסבר ברור למה אי אפשר להירשם איתו."""
-    from sqlalchemy import func
-    rows = Customer.query.filter(func.lower(func.trim(Customer.email)) == email).limit(3).all()
-    if not rows:
-        return None
-    if len(rows) == 1 and CA.is_private_customer(rows[0]) and not rows[0].is_blocked:
-        return MSG_EMAIL_HAS_ACCOUNT
-    return MSG_EMAIL_TAKEN
 
 
 def _create_signup_customer(email, pw_hash=None, google_id=None, google_email=None):
@@ -349,6 +483,7 @@ def _create_signup_customer(email, pw_hash=None, google_id=None, google_email=No
     db.session.flush()
     acc = CA.account_for(c)
     acc.enabled = True
+    acc.phone_verified_at = datetime.utcnow()      # חשבון חדש שנפתח עכשיו עם המייל הזה - שלו
     acc.password_hash = pw_hash
     acc.google_id = google_id
     acc.google_email = google_email
@@ -365,35 +500,24 @@ def _create_signup_customer(email, pw_hash=None, google_id=None, google_email=No
     return c
 
 
-def _google_signup(gid, info):
-    email = (info.get('email') or '').strip().lower()[:200]
-    if not email or not info.get('email_verified', True) or not _EMAIL_RE.match(email):
-        flash('לא קיבלנו מ-Google כתובת מייל מאומתת. אפשר להירשם עם מייל וסיסמה.')
-        return redirect(url_for('customer.signup'))
-    msg = _email_status(email)
-    if msg:
-        flash(msg)
-        return redirect(url_for('customer.signup'))
-    c = _create_signup_customer(email, google_id=gid, google_email=email)
-    if not CA.portal_allowed(c):
-        flash('החשבון נפתח, אבל האזור האישי עוד לא פתוח עבורו. ניצור קשר בהקדם.')
-        return redirect(url_for('customer.login'))
-    flash('ברוכים הבאים! החשבון נפתח.')
-    return _finish_login(c, 'google')
-
-
 @customer_bp.route('/signup', methods=['GET', 'POST'])
 def signup():
-    """לקוח חדש: מייל + סיסמה (או Google), אימות קוד למייל - וזהו. שם הלקוח = כתובת המייל.
-    החשבון נפתח בלי טלפון; את הטלפון הלקוח מאמת בעצמו בשיחה למערכת (הגדרות ← טלפון)."""
+    """הרשמה (וגם "שכחתי סיסמה"): טלפון או מייל, או Google.
+    טלפון - אימות בשיחה מהמספר. מייל - קוד למייל, ואז: חשבון קיים - אימות בשיחה מאחד ממספרי החשבון;
+    מייל חדש - נפתח חשבון חדש (בלי טלפון; אותו מאמתים אחר כך בהגדרות)."""
     import secrets
     import time
     from services import security as sec
+    from services import portal_verify as PV
     if current_user.is_authenticated and current_user.__class__.__name__ == 'Customer':
         return redirect(url_for('customer.dashboard'))
     if not _signup_on():
         flash('ההרשמה דרך האתר סגורה כרגע. לפתיחת חשבון התקשרו או כתבו לנו.')
         return redirect(url_for('customer.login'))
+    if request.args.get('reset') == '1':
+        session['cust_reset'] = True
+    elif request.method == 'GET' and request.args.get('step') == 'start':
+        session.pop('cust_reset', None)
     ip = sec.client_ip()
     google_on = bool(os.environ.get('GOOGLE_OAUTH_CLIENT_ID'))
     st = session.get('cust_signup') or {}
@@ -403,43 +527,62 @@ def signup():
     if request.args.get('step') == 'start':
         session.pop('cust_signup', None)
         st = {}
+    reset = bool(session.get('cust_reset'))
 
     def form_page(form):
-        return render_template('customer/signup.html', stage='form', form=form, t0=time.time(), google_on=google_on)
+        return render_template('customer/signup.html', stage='form', form=form, t0=time.time(),
+                               google_on=google_on, reset=reset)
 
     if request.method == 'POST':
         action = request.form.get('action')
         if action == 'start':
-            email = (request.form.get('email') or '').strip().lower()[:200]
-            pw1, pw2 = request.form.get('password') or '', request.form.get('password2') or ''
-            form = {'email': email}
-            # מלכודת לבוטים: שדה נסתר שבני אדם לא ממלאים, וטופס שנשלח תוך פחות מ-3 שניות
+            ident = (request.form.get('identifier') or '').strip()[:200]
+            form = {'identifier': ident}
             try:
                 quick = time.time() - float(request.form.get('t0') or 0) < 1.5
             except ValueError:
                 quick = False
             if request.form.get('hpz_note') or quick:
                 log.info(f'signup: blocked as bot (hp={bool(request.form.get("hpz_note"))}, quick={quick})')
-                flash('הטופס נשלח מהר מדי או מולא אוטומטית. מלאו שוב ולחצו "שליחת קוד".')
+                flash('הטופס נשלח מהר מדי או מולא אוטומטית. מלאו שוב ולחצו "המשך".')
                 return form_page(form)
-            if not _rate('cs-ip:' + ip, 6, 60 * 60):
-                flash('יותר מדי ניסיונות הרשמה. נסו שוב בעוד שעה.')
+            if not _rate('cs-ip:' + ip, 10, 60 * 60):
+                flash('יותר מדי ניסיונות. נסו שוב בעוד שעה.')
                 return form_page(form)
-            err = 'כתובת המייל לא תקינה' if not _EMAIL_RE.match(email) else (_email_status(email) or CA.password_error(pw1, pw2))
-            if err:
-                log.info(f'signup refused: {err[:70]}')
-                flash(err)
+
+            if '@' not in ident:                                   # ---- טלפון
+                from services import phone_link as PL
+                phone = PL.normalize(ident)
+                if not phone:
+                    flash('מספר הטלפון לא תקין (למשל 0501234567), או כתובת מייל לא תקינה')
+                    return form_page(form)
+                if not PV.enabled_for(phone):
+                    flash('הרשמה עם טלפון (אימות בשיחה) עוד לא פתוחה. אפשר להירשם עם מייל או Google.')
+                    return form_page(form)
+                from services.customer_phones import find_customer_by_phone
+                owner = find_customer_by_phone(phone)
+                if owner and (not CA.is_private_customer(owner) or owner.is_blocked):
+                    flash('למספר הזה אי אפשר לפתוח אזור אישי (למשל מספר של תלמיד במוסד). לפרטים פנו אלינו.')
+                    return form_page(form)
+                if not _rate('pv-phone:' + phone, 6, 60 * 60):
+                    flash('נפתחו כבר כמה בקשות למספר הזה. נסו שוב בעוד שעה.')
+                    return form_page(form)
+                PV.start('phone', phone=phone)
+                return redirect(url_for('customer.verify_call'))
+
+            email = ident.lower()                                   # ---- מייל
+            if not _EMAIL_RE.match(email):
+                flash('כתובת המייל לא תקינה')
                 return form_page(form)
             if not _rate('cs-mail:' + email, 3, 60 * 60):
                 flash('נשלחו כבר כמה קודים למייל הזה. נסו שוב בעוד שעה.')
                 return form_page(form)
             code = ''.join(secrets.choice('0123456789') for _ in range(6))
-            session['cust_signup'] = {'email': email, 'pw': generate_password_hash(pw1),
-                                      'h': _signup_hash(email, code), 'tries': 0, 'ts': time.time()}
+            session['cust_signup'] = {'email': email, 'h': _signup_hash(email, code), 'tries': 0, 'ts': time.time()}
             body = ('<p style="line-height:1.8">שלום,</p>'
-                    '<p style="line-height:1.8">כדי לסיים את פתיחת החשבון בתמלול פון, הזינו את הקוד:</p>'
+                    '<p style="line-height:1.8">הקוד לאימות המייל שלכם בתמלול פון:</p>'
                     + CA.code_block(code) +
-                    f'<p style="line-height:1.8">הקוד תקף ל-{CA.CODE_MINUTES} דקות. אם לא נרשמתם - התעלמו מההודעה.</p>')
+                    f'<p style="line-height:1.8">הקוד תקף ל-{CA.CODE_MINUTES} דקות. אם לא ביקשתם - התעלמו מההודעה.</p>')
             threading.Thread(target=_send_bg, args=(email, f'קוד אימות: {code} - תמלול פון', 'אימות מייל', body),
                              daemon=True).start()
             return redirect(url_for('customer.signup'))
@@ -461,21 +604,36 @@ def signup():
                 flash('הקוד שגוי')
                 return render_template('customer/signup.html', stage='code', email=_mask_email(st['email']))
             session.pop('cust_signup', None)
-            msg = _email_status(st['email'])
-            if msg:
-                flash(msg)
-                return redirect(url_for('customer.signup'))
-            c = _create_signup_customer(st['email'], pw_hash=st['pw'])
-            if not CA.portal_allowed(c):
-                flash('החשבון נפתח, אבל האזור האישי עוד לא פתוח עבורו. ניצור קשר בהקדם.')
-                return redirect(url_for('customer.login'))
-            CA.log_login(c, 'signup', True)
-            flash('ברוכים הבאים! החשבון נפתח.')
-            return _finish_login(c, 'code')
+            return _email_verified(st['email'], 'code')
 
     if st:
         return render_template('customer/signup.html', stage='code', email=_mask_email(st['email']))
     return form_page({})
+
+
+def _email_verified(email, method, google_id=None):
+    """המייל הוכח (קוד / Google). יש לו חשבונות - בחירה / אימות בשיחה; אין - חשבון חדש."""
+    from services import portal_verify as PV
+    from models import CustomerAccount
+    linked = [a.customer_id for a in CustomerAccount.query.filter_by(google_id=google_id).all()] if google_id else []
+    accs = PV.accounts_for_email(email, linked)
+    if accs:
+        _set_ident(email, method, linked)
+        return _enter_ident()
+    from sqlalchemy import func
+    if Customer.query.filter(func.lower(func.trim(Customer.email)) == email).first():
+        flash(MSG_EMAIL_TAKEN)
+        return redirect(url_for('customer.signup'))
+    if not _signup_on():
+        flash('לא נמצא חשבון עם המייל הזה, וההרשמה דרך האתר סגורה כרגע.')
+        return redirect(url_for('customer.login'))
+    c = _create_signup_customer(email, google_id=google_id, google_email=email if google_id else None)
+    if not CA.portal_allowed(c):
+        flash('החשבון נפתח, אבל האזור האישי עוד לא פתוח עבורו. ניצור קשר בהקדם.')
+        return redirect(url_for('customer.login'))
+    CA.log_login(c, 'signup', True)
+    flash('ברוכים הבאים! החשבון נפתח.')
+    return _finish_login(c, method)
 
 
 @customer_bp.route('/logout')
@@ -558,18 +716,18 @@ def google_callback():
         db.session.commit()
         flash('חשבון Google קושר - מעכשיו אפשר להיכנס גם איתו')
         return redirect(url_for('customer.settings') + '#security')
-    # כניסה: רק לחשבון שקושר מראש מתוך האזור האישי, או שנפתח בהרשמה עם Google (לא לפי מייל - מונע השתלטות)
-    acc = CustomerAccount.query.filter_by(google_id=gid).first() if gid else None
-    if not acc and mode == 'signup' and gid:
-        return _google_signup(gid, info)
-    c = Customer.query.get(acc.customer_id) if acc else None
-    if not c or not CA.portal_allowed(c):
-        flash('חשבון ה-Google הזה לא מקושר לאזור אישי. היכנסו בסיסמה וקשרו אותו בהגדרות ← אבטחה')
+    # כניסה / הרשמה עם Google = המייל של Google הוכח. חשבונות של המייל (או שקושרו ל-Google הזה) -
+    # בחירה / אימות בשיחה; אין חשבון - בכניסה: הפניה להרשמה, בהרשמה: חשבון חדש
+    email = (info.get('email') or '').strip().lower()[:200]
+    if not gid or not email or not info.get('email_verified', True) or not _EMAIL_RE.match(email):
+        flash('לא קיבלנו מ-Google כתובת מייל מאומתת. אפשר להיכנס עם מייל או טלפון.')
         return redirect(url_for('customer.login'))
-    if CA.locked(acc):
-        flash('החשבון ננעל זמנית. נסו שוב בעוד רבע שעה.')
+    from services import portal_verify as PV
+    linked = [a.customer_id for a in CustomerAccount.query.filter_by(google_id=gid).all()]
+    if not PV.accounts_for_email(email, linked) and mode != 'signup':
+        flash('לא מצאנו חשבון עם חשבון ה-Google הזה. כדי לפתוח חשבון - לחצו "הרשמה".')
         return redirect(url_for('customer.login'))
-    return _finish_login(c, 'google')
+    return _email_verified(email, 'google', google_id=gid)
 
 
 # =========================================================================== PWA

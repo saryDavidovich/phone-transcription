@@ -98,7 +98,12 @@ def _phone_link_info(phone):
     try:
         from services import phone_link as PL
         req = PL.pending_for_phone(phone)
-        return {'id': req.id} if req else None
+        if req:
+            return {'id': req.id, 'kind': 'link'}
+        # כניסה / הרשמה לאזור האישי שממתינה לאישור בשיחה מהמספר הזה (services/portal_verify.py)
+        from services import portal_verify as PV
+        v = PV.pending_for_phone(phone)
+        return {'id': v.id, 'kind': 'login'} if v else None
     except Exception:
         db.session.rollback()
         return None
@@ -113,7 +118,12 @@ def phone_link_confirm():
         req_id = int(data.get('id') or 0)
     except (TypeError, ValueError):
         req_id = 0
-    res = PL.confirm(data.get('phone') or '', req_id, accept=str(data.get('accept', '1')) == '1')
+    accept = str(data.get('accept', '1')) == '1'
+    if data.get('kind') == 'login':
+        from services import portal_verify as PV
+        res = PV.confirm(data.get('phone') or '', req_id, accept=accept)
+    else:
+        res = PL.confirm(data.get('phone') or '', req_id, accept=accept)
     return jsonify({'result': res})
 
 

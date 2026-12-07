@@ -309,6 +309,7 @@ window.IC = {
     <button type="button" class="side-tool" id="notifyBtn" onclick="instNotifyToggle()" title="התראות בשולחן העבודה">{{ ic('bell-off', 17) }}<span id="notifyLbl">התראות בשולחן העבודה</span></button>
   </div>
   <div class="sidebar-footer">
+    {% if session.get('cust_ident') %}<a href="/my/accounts" title="חשבונות נוספים שרשומים עם אותו מייל">{{ ic('users', 16) }}<span>החלפת חשבון</span></a>{% endif %}
     <a href="/my/logout">{{ ic('logout', 16) }}<span>התנתקות</span></a>
   </div>
 </aside>

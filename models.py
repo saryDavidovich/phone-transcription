@@ -1054,6 +1054,8 @@ class CustomerAccount(db.Model):
     code_tries = db.Column(db.Integer, default=0)
     last_login_at = db.Column(db.DateTime, nullable=True)
     chat_seen_at = db.Column(db.DateTime, nullable=True)          # עד מתי הלקוח קרא הודעות מהצוות (לתג "צור קשר")
+    # אומת בשיחה מאחד ממספרי הטלפון של החשבון (או חשבון ותיק שכבר נכנס) - רק אז אפשר להיכנס אליו מהמייל
+    phone_verified_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     customer = db.relationship('Customer', backref=db.backref('account', uselist=False, lazy=True))
@@ -1108,6 +1110,24 @@ class PhoneLinkRequest(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id', ondelete='CASCADE'), nullable=False, index=True)
     phone = db.Column(db.String(20), nullable=False, index=True)
     status = db.Column(db.String(20), default='pending')     # pending / done / rejected / conflict / expired
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    done_at = db.Column(db.DateTime, nullable=True)
+
+
+class PortalVerify(db.Model):
+    """אימות כניסה / הרשמה לאזור האישי בשיחה למערכת (services/portal_verify.py).
+    kind='phone' - נרשם / נכנס עם מספר טלפון: מאשרים בשיחה מהמספר הזה.
+    kind='email' - נכנס עם מייל (או Google): מאשרים בשיחה מאחד המספרים של חשבון שרשום עם המייל הזה.
+    הבקשה קשורה לדפדפן שפתח אותה (browser_hash) - רק הוא נכנס כשהיא מאושרת."""
+    __tablename__ = 'portal_verify'
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(10), nullable=False)
+    phone = db.Column(db.String(20), nullable=True, index=True)
+    email = db.Column(db.String(200), nullable=True, index=True)
+    browser_hash = db.Column(db.String(64), nullable=False)
+    status = db.Column(db.String(20), default='pending')     # pending / done / rejected / conflict / expired
+    customer_id = db.Column(db.Integer, nullable=True)        # החשבון שאושר
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     expires_at = db.Column(db.DateTime, nullable=False)
     done_at = db.Column(db.DateTime, nullable=True)
