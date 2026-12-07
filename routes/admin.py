@@ -1208,19 +1208,12 @@ def block_customer(id):
 @admin_bp.route('/customers/<int:id>/delete', methods=['POST'])
 @login_required
 def delete_customer(id):
-    from models import OcrResult
+    from services.customer_delete import delete_customer as _purge_customer
     customer = Customer.query.get_or_404(id)
-    Transaction.query.filter_by(customer_id=id).delete()
-    Recording.query.filter_by(customer_id=id).delete()
-    OcrResult.query.filter_by(customer_id=id).delete()
-    # טלפונים נוספים ואנשי קשר - דרך session.delete, כדי שהמיילים שלהם יישמרו קודם במרשם הכתובות
-    from models import CustomerPhone, CustomerContact
-    for sub in CustomerPhone.query.filter_by(customer_id=id).all() + CustomerContact.query.filter_by(customer_id=id).all():
-        db.session.delete(sub)
-    db.session.flush()
-    db.session.delete(customer)
+    phone = customer.phone
+    _purge_customer(customer)
     db.session.commit()
-    flash(f'לקוח {customer.phone} נמחק בהצלחה')
+    flash(f'לקוח {phone} נמחק בהצלחה')
     return redirect(url_for('admin.customers'))
 
 @admin_bp.route('/customers/<int:id>/credit', methods=['POST'])
@@ -3699,13 +3692,10 @@ def bulk_customer_action():
         flash(f'נוסף {percent}% ל-{len(customers)} לקוחות')
 
     elif action == 'delete':
-        from models import OcrResult
+        from services.customer_delete import delete_customer as _purge_customer
         count = len(customers)
-        for c in customers:
-            Transaction.query.filter_by(customer_id=c.id).delete()
-            Recording.query.filter_by(customer_id=c.id).delete()
-            OcrResult.query.filter_by(customer_id=c.id).delete()
-            db.session.delete(c)
+        for cid in [c.id for c in customers]:
+            _purge_customer(Customer.query.get(cid))
         db.session.commit()
         flash(f'{count} לקוחות נמחקו בהצלחה')
 
