@@ -10,12 +10,20 @@
   </form>
 </div>
 
+<form method="POST" action="{{ url_for('admin.ocr_bulk_send') }}" id="ocrSendForm" onsubmit="return copyChecks(this, '.row-check', 'ocr_ids')">
+  <input type="hidden" name="next" value="{{ request.full_path }}"></form>
 <form method="POST" action="/admin/ocr/bulk-delete" id="bulkForm" onsubmit="return confirmBulkDelete()">
 <input type="hidden" name="next" value="{{ request.full_path }}">
 
 <div data-bulkbar=".row-check" style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
   <button type="button" onclick="selectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☑ בחר הכל</button>
   <button type="button" onclick="deselectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☐ בטל הכל</button>
+  <select name="send_method" form="ocrSendForm" class="form-input" style="width:110px;font-size:12.5px;padding:5px 8px">
+    <option value="email">📧 מייל</option><option value="fax">📠 פקס</option>
+  </select>
+  <input name="send_to" form="ocrSendForm" class="form-input" dir="ltr" style="width:230px;font-size:12.5px;padding:5px 8px"
+         placeholder="ריק = המייל / הפקס של כל לקוח" title="אם משאירים ריק - כל תוצאה נשלחת לכתובת / לפקס הרשומים של הלקוח שלה">
+  <button type="submit" form="ocrSendForm" class="btn btn-primary" style="font-size:12px;padding:5px 14px">📤 שלח נבחרים</button>
   <button type="submit" class="btn btn-danger" style="font-size:12px;padding:5px 14px">🗑️ מחק נבחרים</button>
 </div>
 
@@ -53,7 +61,7 @@
           {% else %}<span class="badge badge-red">שגיאה</span>{% endif %}
         </td>
         <td onclick="location='/admin/ocr/{{r.id}}'" style="cursor:pointer;color:var(--text2)">{{ r.created_at | il_time }}</td>
-        <td style="white-space:nowrap"><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a>{% if r.status == 'completed' %} <a href="/admin/ocr/{{r.id}}#resend" class="btn btn-ghost" style="font-size:12px;padding:4px 10px" title="שליחה חוזרת של התוצאה במייל">📧 שליחה חוזרת</a>{% endif %}</td>
+        <td style="white-space:nowrap"><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a></td>
       </tr>
       {% endfor %}
     </tbody>

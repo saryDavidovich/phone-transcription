@@ -1009,6 +1009,31 @@ table.as-cards textarea,table.as-cards input,table.as-cards select{min-width:0 !
   document.addEventListener('turbo:load', fit);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
+// מעתיק את הסימונים מהרשימה לטופס שליחה נפרד (שדות נסתרים)
+window.copyChecks = function (form, sel, name) {
+  form.querySelectorAll('input[data-copied]').forEach(function (x) { x.remove(); });
+  var n = 0;
+  document.querySelectorAll(sel + ':checked').forEach(function (c) {
+    var h = document.createElement('input'); h.type = 'hidden'; h.name = name; h.value = c.value; h.setAttribute('data-copied', '1');
+    form.appendChild(h); n++;
+  });
+  if (!n) { alert('לא נבחרו פריטים'); return false; }
+  return true;
+};
+// שינוי "צורת שליחה" (מייל / פקס) ממלא את השדה שלידו בפרטי הלקוח - data-email / data-fax על ה-select
+if (!window.__sendMethodFill) {
+  window.__sendMethodFill = 1;
+  document.addEventListener('change', function (e) {
+    var s = e.target;
+    if (!s.matches || !s.matches('select[name="send_method"][data-email], select[name="send_method"][data-fax]')) return;
+    var f = s.form, to = f && f.elements && f.elements.namedItem('send_to');
+    if (!to) return;
+    var em = s.getAttribute('data-email') || '', fx = s.getAttribute('data-fax') || '';
+    // ממלא רק אם השדה ריק או מכיל עדיין את הערך האוטומטי של האפשרות הקודמת (לא דורס כתובת שהוקלדה ידנית)
+    if (!to.value.trim() || to.value.trim() === em || to.value.trim() === fx) to.value = s.value === 'fax' ? fx : em;
+    to.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+}
 (function () {   // סרגל פעולות צף לרשימות עם סימון מרובה
   if (window.__bulkOn) return;   // פעם אחת בלבד (Turbo מריץ את הסקריפט בכל מעבר עמוד)
   window.__bulkOn = 1;

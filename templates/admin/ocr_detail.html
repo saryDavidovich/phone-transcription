@@ -43,15 +43,19 @@
 </div>
 
 {% if ocr.status == 'completed' and ocr.ocr_text %}
-<form id="resend" class="card" method="POST" action="{{ url_for('admin.ocr_resend', ocr_id=ocr.id) }}" style="margin-bottom:20px"
+{% set c = ocr.customer %}{% set dm = 'fax' if (c.fax and not c.email) else 'email' %}
+<form id="resend" class="card" method="POST" action="{{ url_for('admin.ocr_bulk_send') }}" style="margin-bottom:20px"
       onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ שולח...'">
-  <div class="card-title">📧 שליחה חוזרת ללקוח</div>
+  <input type="hidden" name="ocr_ids" value="{{ ocr.id }}"><input type="hidden" name="next" value="{{ url_for('admin.ocr_detail', ocr_id=ocr.id) }}">
+  <div class="card-title">📤 שליחה חוזרת ללקוח</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
-    <input type="email" name="email" dir="ltr" required value="{{ ocr.customer.email or '' }}" placeholder="כתובת מייל"
-           style="flex:1;min-width:220px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
-    <button class="btn btn-primary">📧 שלח שוב</button>
+    <select name="send_method" class="form-input" style="width:120px" data-email="{{ c.email or '' }}" data-fax="{{ c.fax or '' }}">
+      <option value="email" {{ 'selected' if dm == 'email' }}>📧 מייל</option><option value="fax" {{ 'selected' if dm == 'fax' }}>📠 פקס</option>
+    </select>
+    <input name="send_to" dir="ltr" class="form-input" value="{{ (c.fax if dm == 'fax' else c.email) or '' }}" placeholder="כתובת מייל / מספר פקס" style="flex:1;min-width:220px">
+    <button class="btn btn-primary">📤 שלח</button>
   </div>
-  <div style="font-size:12px;color:var(--text3);margin-top:6px">אותו מייל עם קובץ ה-Word, כמו בשליחה המקורית. בלי חיוב נוסף. אפשר לשנות כתובת לשליחה חד-פעמית.</div>
+  <div style="font-size:12px;color:var(--text3);margin-top:6px">כמו בשליחה המקורית, בלי חיוב נוסף.</div>
 </form>
 {% endif %}
 

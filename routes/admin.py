@@ -3815,23 +3815,53 @@ def ocr_detail(ocr_id):
     return render_template('admin/ocr_detail.html', ocr=ocr)
 
 
-@admin_bp.route('/ocr/<int:ocr_id>/resend', methods=['POST'])
+@admin_bp.route('/ocr/bulk-send', methods=['POST'])
 @login_required
-def ocr_resend(ocr_id):
-    """שליחה חוזרת של תוצאת זיהוי כתב יד במייל (אותו מייל + קובץ Word כמו במקור), בלי חיוב נוסף."""
+def ocr_bulk_send():
+    """שליחה חוזרת של תוצאות זיהוי כתב יד מסומנות - במייל או בפקס, בלי חיוב.
+    אם לא הוזנה כתובת - כל תוצאה נשלחת למייל / לפקס הרשום של הלקוח שלה."""
     from models import OcrResult
-    from routes.email_inbound import _send_ocr_result_email
-    ocr = OcrResult.query.get_or_404(ocr_id)
-    back = _safe_back() or url_for('admin.ocr_detail', ocr_id=ocr.id)
-    to = (request.form.get('email') or '').strip() or (ocr.customer.email if ocr.customer else '') or ''
-    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
-        flash('⚠ אין כתובת מייל תקינה לשליחה')
+    from services.document_history import _do_send
+    back = (request.form.get('next') or '').strip()
+    if not re.fullmatch(r'/admin/[\w\-/?=&#.%]*', back):
+        back = url_for('admin.ocr_list')
+    ids = [int(x) for x in request.form.getlist('ocr_ids') if str(x).isdigit()]
+    via = 'fax' if request.form.get('send_method') == 'fax' else 'email'
+    to_all = (request.form.get('send_to') or '').strip()
+    if not ids:
+        flash('לא נבחרו תוצאות')
         return redirect(back)
-    if ocr.status != 'completed' or not ocr.ocr_text:
-        flash('⚠ אין טקסט מזוהה לשלוח (הזיהוי לא הושלם)')
-        return redirect(back)
-    ok = _send_ocr_result_email(to, ocr.original_filename or 'כתב יד', ocr.ocr_text, ocr.char_count or 0, ocr.cost or 0)
-    flash(f'✔ התוצאה נשלחה שוב ל-{to}' if ok else f'⚠ השליחה ל-{to} נכשלה - נסה שוב בעוד רגע')
+    sent, errs = 0, []
+    for o in OcrResult.query.filter(OcrResult.id.in_(ids)).order_by(OcrResult.created_at).all():
+        c = o.customer
+        to = to_all or ((c.fax if via == 'fax' else c.email) if c else '') or ''
+        label = f'{c.phone if c else ""} · {o.original_filename or o.id}'
+        if o.status != 'completed' or not o.ocr_text:
+            errs.append(f'{label}: אין טקסט מזוהה')
+            continue
+        if not to:
+            errs.append(f'{label}: ללקוח אין {"מספר פקס" if via == "fax" else "כתובת מייל"}')
+            continue
+        if via == 'email' and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
+            errs.append(f'{label}: כתובת מייל לא תקינה ({to})')
+            continue
+        try:
+            if via == 'email':
+                from routes.email_inbound import _send_ocr_result_email
+                ok, err = bool(_send_ocr_result_email(to, o.original_filename or 'כתב יד', o.ocr_text,
+                                                      o.char_count or 0, o.cost or 0)), 'השליחה נכשלה'
+            else:
+                ok, err = _do_send(c, 'ocr', o, 'fax', to)
+        except Exception as e:
+            ok, err = False, f'{type(e).__name__}: {str(e)[:120]}'
+        if ok:
+            sent += 1
+        else:
+            errs.append(f'{label}: {err or "השליחה נכשלה"}')
+    kind = 'בפקס' if via == 'fax' else 'במייל'
+    flash(f'✔ נשלחו {sent} תוצאות {kind}' + (f' · {len(errs)} לא נשלחו' if errs else ''))
+    for e in errs[:8]:
+        flash(f'⚠ {e}')
     return redirect(back)
 
 

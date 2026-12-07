@@ -388,11 +388,12 @@
   </table>
   <div data-bulkbar=".rec-check" style="padding:16px;display:flex;gap:12px;align-items:center;border-top:1px solid #2d3561;flex-wrap:wrap">
     <form method="POST" action="/admin/customers/{{ customer.id }}/send-recordings" id="sendRecForm" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <select name="send_method" class="form-input" style="width:150px">
-        <option value="email">📧 מייל</option>
-        <option value="fax">📠 פקס</option>
+      {% set dm = 'fax' if (customer.fax and not customer.email) else 'email' %}
+      <select name="send_method" class="form-input" style="width:150px" data-email="{{ customer.email or '' }}" data-fax="{{ customer.fax or '' }}">
+        <option value="email" {{ 'selected' if dm == 'email' }}>📧 מייל</option>
+        <option value="fax" {{ 'selected' if dm == 'fax' }}>📠 פקס</option>
       </select>
-      <input class="form-input" name="send_to" placeholder="כתובת מייל / מספר פקס" style="width:250px" value="{{ customer.email or customer.fax or '' }}">
+      <input class="form-input" name="send_to" dir="ltr" placeholder="כתובת מייל / מספר פקס" style="width:250px" value="{{ (customer.fax if dm == 'fax' else customer.email) or '' }}">
       <button class="btn btn-primary" type="submit">📤 שלח נבחרים</button>
     </form>
     <form method="POST" action="/admin/recordings/bulk-delete" onsubmit="return confirmRecDelete()">
@@ -452,12 +453,23 @@ function confirmRecDelete() {
           {% elif r.status == 'expired' %}<span class="badge badge-gray">פג תוקף</span>
           {% else %}<span class="badge badge-red">שגיאה</span>{% endif %}
         </td>
-        <td style="white-space:nowrap"><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a>{% if r.status == 'completed' %} <a href="/admin/ocr/{{r.id}}#resend" class="btn btn-ghost" style="font-size:12px;padding:4px 10px" title="שליחה חוזרת של התוצאה במייל">📧 שליחה חוזרת</a>{% endif %}</td>
+        <td style="white-space:nowrap"><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  <div data-bulkbar=".ocr-check" style="padding:16px;border-top:1px solid #2d3561">
+  <div data-bulkbar=".ocr-check" style="padding:16px;display:flex;gap:12px;align-items:center;border-top:1px solid #2d3561;flex-wrap:wrap">
+    <form method="POST" action="{{ url_for('admin.ocr_bulk_send') }}" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"
+          onsubmit="return copyChecks(this, '.ocr-check', 'ocr_ids')">
+      {% set dm = 'fax' if (customer.fax and not customer.email) else 'email' %}
+      <input type="hidden" name="next" value="/admin/customers/{{ customer.id }}">
+      <select name="send_method" class="form-input" style="width:150px" data-email="{{ customer.email or '' }}" data-fax="{{ customer.fax or '' }}">
+        <option value="email" {{ 'selected' if dm == 'email' }}>📧 מייל</option>
+        <option value="fax" {{ 'selected' if dm == 'fax' }}>📠 פקס</option>
+      </select>
+      <input class="form-input" name="send_to" dir="ltr" placeholder="כתובת מייל / מספר פקס" style="width:250px" value="{{ (customer.fax if dm == 'fax' else customer.email) or '' }}">
+      <button class="btn btn-primary" type="submit">📤 שלח נבחרים</button>
+    </form>
     <form method="POST" action="/admin/ocr/bulk-delete" onsubmit="return confirmOcrDelete()">
       <input type="hidden" name="next" value="/admin/customers/{{ customer.id }}">
       <div id="ocrDeleteCheckboxes"></div>
@@ -632,8 +644,7 @@ function confirmOcrDelete() {
         <option value="professional">מקצועי</option>
       </select></div>
     <div><label class="form-label" style="margin:0 0 4px">שליחה ב</label>
-      <select class="form-input" name="send_method" style="width:110px"
-              onchange="this.form.send_to.value=this.value==='fax'?'{{ customer.fax or '' }}':'{{ customer.email or '' }}'">
+      <select class="form-input" name="send_method" style="width:110px" data-email="{{ customer.email or '' }}" data-fax="{{ customer.fax or '' }}">
         <option value="email">📧 מייל</option>
         <option value="fax">📠 פקס</option>
       </select></div>
