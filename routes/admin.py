@@ -3815,6 +3815,26 @@ def ocr_detail(ocr_id):
     return render_template('admin/ocr_detail.html', ocr=ocr)
 
 
+@admin_bp.route('/ocr/<int:ocr_id>/resend', methods=['POST'])
+@login_required
+def ocr_resend(ocr_id):
+    """שליחה חוזרת של תוצאת זיהוי כתב יד במייל (אותו מייל + קובץ Word כמו במקור), בלי חיוב נוסף."""
+    from models import OcrResult
+    from routes.email_inbound import _send_ocr_result_email
+    ocr = OcrResult.query.get_or_404(ocr_id)
+    back = _safe_back() or url_for('admin.ocr_detail', ocr_id=ocr.id)
+    to = (request.form.get('email') or '').strip() or (ocr.customer.email if ocr.customer else '') or ''
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
+        flash('⚠ אין כתובת מייל תקינה לשליחה')
+        return redirect(back)
+    if ocr.status != 'completed' or not ocr.ocr_text:
+        flash('⚠ אין טקסט מזוהה לשלוח (הזיהוי לא הושלם)')
+        return redirect(back)
+    ok = _send_ocr_result_email(to, ocr.original_filename or 'כתב יד', ocr.ocr_text, ocr.char_count or 0, ocr.cost or 0)
+    flash(f'✔ התוצאה נשלחה שוב ל-{to}' if ok else f'⚠ השליחה ל-{to} נכשלה - נסה שוב בעוד רגע')
+    return redirect(back)
+
+
 @admin_bp.route('/ocr/<int:ocr_id>/file')
 @login_required
 def ocr_file(ocr_id):

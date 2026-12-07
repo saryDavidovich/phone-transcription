@@ -53,7 +53,7 @@
           {% else %}<span class="badge badge-red">שגיאה</span>{% endif %}
         </td>
         <td onclick="location='/admin/ocr/{{r.id}}'" style="cursor:pointer;color:var(--text2)">{{ r.created_at | il_time }}</td>
-        <td><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a></td>
+        <td style="white-space:nowrap"><a href="/admin/ocr/{{r.id}}" class="btn btn-ghost" style="font-size:12px;padding:4px 10px">פרטים</a>{% if r.status == 'completed' %} <a href="/admin/ocr/{{r.id}}#resend" class="btn btn-ghost" style="font-size:12px;padding:4px 10px" title="שליחה חוזרת של התוצאה במייל">📧 שליחה חוזרת</a>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

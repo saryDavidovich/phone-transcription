@@ -1511,7 +1511,7 @@ def _send_ocr_result_email(to, original_filename, ocr_text, char_count, cost):
     """שולח את תוצאת ה-OCR במייל עם מסמך Word מצורף."""
     if _is_system_inbound_address(to):
         log.error(f"email-inbound: חסימת שליחת מייל לכתובת המערכת עצמה ({to}) - כנראה לקוח רשום עם מייל שגוי")
-        return
+        return False
     try:
         import sendgrid
         import base64
@@ -1570,9 +1570,11 @@ def _send_ocr_result_email(to, original_filename, ocr_text, char_count, cost):
         )
         sg.send(message)
         log.info(f"OCR result email sent to {to}")
+        return True
 
     except Exception as e:
         log.error(f"OCR result email error: {e}")
+        return False
 
 
 def _send_ocr_insufficient_balance_email(to_email, cost, balance):

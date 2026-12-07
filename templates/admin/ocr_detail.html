@@ -42,6 +42,19 @@
   </div>
 </div>
 
+{% if ocr.status == 'completed' and ocr.ocr_text %}
+<form id="resend" class="card" method="POST" action="{{ url_for('admin.ocr_resend', ocr_id=ocr.id) }}" style="margin-bottom:20px"
+      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ שולח...'">
+  <div class="card-title">📧 שליחה חוזרת ללקוח</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
+    <input type="email" name="email" dir="ltr" required value="{{ ocr.customer.email or '' }}" placeholder="כתובת מייל"
+           style="flex:1;min-width:220px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+    <button class="btn btn-primary">📧 שלח שוב</button>
+  </div>
+  <div style="font-size:12px;color:var(--text3);margin-top:6px">אותו מייל עם קובץ ה-Word, כמו בשליחה המקורית. בלי חיוב נוסף. אפשר לשנות כתובת לשליחה חד-פעמית.</div>
+</form>
+{% endif %}
+
 <div class="table-card">
   <div class="table-header">
     <span class="table-title">📝 טקסט התוצאה</span>
