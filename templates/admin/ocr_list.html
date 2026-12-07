@@ -18,7 +18,7 @@
 <div data-bulkbar=".row-check" style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap">
   <button type="button" onclick="selectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☑ בחר הכל</button>
   <button type="button" onclick="deselectAll()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">☐ בטל הכל</button>
-  <select name="send_method" form="ocrSendForm" class="form-input" style="width:110px;font-size:12.5px;padding:5px 8px">
+  <select name="send_method" form="ocrSendForm" data-rows=".row-check" class="form-input" style="width:110px;font-size:12.5px;padding:5px 8px">
     <option value="email">📧 מייל</option><option value="fax">📠 פקס</option>
   </select>
   <input name="send_to" form="ocrSendForm" class="form-input" dir="ltr" style="width:230px;font-size:12.5px;padding:5px 8px"
@@ -48,7 +48,7 @@
     <tbody>
       {% for r in ocr_results.items %}
       <tr>
-        <td style="text-align:center" onclick="event.stopPropagation()"><input type="checkbox" name="ocr_ids" value="{{ r.id }}" class="row-check"></td>
+        <td style="text-align:center" onclick="event.stopPropagation()"><input type="checkbox" name="ocr_ids" value="{{ r.id }}" class="row-check" data-email="{{ r.customer.email or '' }}" data-fax="{{ r.customer.fax or '' }}"></td>
         <td onclick="location='/admin/ocr/{{r.id}}'" style="cursor:pointer"><strong>{{ r.customer.phone }}</strong></td>
         <td onclick="location='/admin/ocr/{{r.id}}'" style="cursor:pointer;color:var(--text2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.original_filename }}</td>
         <td onclick="location='/admin/ocr/{{r.id}}'" style="cursor:pointer">{{ r.char_count }}</td>

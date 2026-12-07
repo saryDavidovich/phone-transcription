@@ -1020,18 +1020,39 @@ window.copyChecks = function (form, sel, name) {
   if (!n) { alert('לא נבחרו פריטים'); return false; }
   return true;
 };
-// שינוי "צורת שליחה" (מייל / פקס) ממלא את השדה שלידו בפרטי הלקוח - data-email / data-fax על ה-select
+// שינוי "צורת שליחה" (מייל / פקס) ממלא את השדה שלידו בפרטי הלקוח:
+// data-email / data-fax על ה-select (כרטיס לקוח), או data-rows="<בורר>" - לפי השורות המסומנות
+// (ברשימה של כמה לקוחות: אם כל המסומנים של אותו לקוח - הפרטים שלו; אחרת ריק = כל לקוח לכתובת שלו)
 if (!window.__sendMethodFill) {
   window.__sendMethodFill = 1;
-  document.addEventListener('change', function (e) {
-    var s = e.target;
-    if (!s.matches || !s.matches('select[name="send_method"][data-email], select[name="send_method"][data-fax]')) return;
-    var f = s.form, to = f && f.elements && f.elements.namedItem('send_to');
+  var auto = function (s) {
+    var rows = s.getAttribute('data-rows');
+    if (!rows) return {em: s.getAttribute('data-email') || '', fx: s.getAttribute('data-fax') || ''};
+    var ems = {}, fxs = {}, n = 0;
+    document.querySelectorAll(rows + ':checked').forEach(function (c) { n++; ems[c.getAttribute('data-email') || ''] = 1; fxs[c.getAttribute('data-fax') || ''] = 1; });
+    var one = function (o) { var k = Object.keys(o); return k.length === 1 ? k[0] : ''; };
+    return {em: n ? one(ems) : '', fx: n ? one(fxs) : ''};
+  };
+  var fill = function (s) {
+    var to = s.form ? s.form.elements.namedItem('send_to') : null;
     if (!to) return;
-    var em = s.getAttribute('data-email') || '', fx = s.getAttribute('data-fax') || '';
-    // ממלא רק אם השדה ריק או מכיל עדיין את הערך האוטומטי של האפשרות הקודמת (לא דורס כתובת שהוקלדה ידנית)
-    if (!to.value.trim() || to.value.trim() === em || to.value.trim() === fx) to.value = s.value === 'fax' ? fx : em;
-    to.dispatchEvent(new Event('input', {bubbles: true}));
+    var a = auto(s), cur = to.value.trim();
+    // לא דורסים כתובת שהוקלדה ידנית: ממלאים רק אם השדה ריק או מכיל ערך שמולא אוטומטית
+    if (cur && cur !== to._auto && cur !== a.em && cur !== a.fx) return;
+    to.value = to._auto = (s.value === 'fax' ? a.fx : a.em);
+  };
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t.matches) return;
+    if (t.matches('select[name="send_method"][data-email], select[name="send_method"][data-fax], select[name="send_method"][data-rows]')) { fill(t); return; }
+    if (t.type === 'checkbox') setTimeout(function () {
+      document.querySelectorAll('select[name="send_method"][data-rows]').forEach(fill);
+    }, 0);
+  });
+  document.addEventListener('click', function (e) {   // "בחר הכל" מסמן בקוד בלי אירוע change
+    if (e.target.closest && e.target.closest('button')) setTimeout(function () {
+      document.querySelectorAll('select[name="send_method"][data-rows]').forEach(fill);
+    }, 0);
   });
 }
 (function () {   // סרגל פעולות צף לרשימות עם סימון מרובה
