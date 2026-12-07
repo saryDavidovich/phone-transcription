@@ -211,7 +211,8 @@ def preview(path, n=12):
 
 
 def import_file(path, since_il=None, until_il=None):
-    """מייבא את השיחות (אחרי איחוד השורות) ל-call_logs. מחזיר (נוספו, כבר היו, שורות שלא הובנו)."""
+    """מייבא את השיחות (אחרי איחוד השורות) ל-call_logs ומסנכרן מול הקיימות: שיחה שכבר רשומה (אותו מזהה,
+    או אותו טלפון בהפרש של עד דקה) לא נכפלת, ואם חסר לה משך - משלימים אותו. מחזיר (נוספו, כבר היו, שורות שלא הובנו)."""
     from app import db
     from models import CallLog
     calls, bad = group_calls(parse_rows(download(path)))
@@ -222,24 +223,35 @@ def import_file(path, since_il=None, until_il=None):
         return d.replace(tzinfo=IL).astimezone(UTC).replace(tzinfo=None)
     lo, hi = utc(calls[0]['start']) - timedelta(minutes=5), utc(calls[-1]['start']) + timedelta(minutes=5)
     have_ids, have = set(), {}
-    for cid, ph, st in db.session.query(CallLog.call_id, CallLog.phone, CallLog.started_at).filter(
+    for rid, cid, ph, st, dur in db.session.query(CallLog.id, CallLog.call_id, CallLog.phone, CallLog.started_at,
+                                                   CallLog.duration_seconds).filter(
             CallLog.started_at >= lo, CallLog.started_at <= hi):
         have_ids.add(cid)
-        have.setdefault(ph, []).append(st)
+        have.setdefault(ph, []).append((st, rid, dur, cid))
     added = existed = 0
+    fill = {}
     for c in calls:
         st = utc(c['start'])
         cid = (c['call_id'] or f'ym:{c["phone"]}:{c["start"]:%Y%m%d%H%M%S}')[:100]
-        near = any(abs((st - t).total_seconds()) <= 60 for t in have.get(c['phone'], ()))
-        if cid in have_ids or near:
+        match = next((h for h in have.get(c['phone'], ()) if h[3] == cid or abs((st - h[0]).total_seconds()) <= 60), None)
+        if match or cid in have_ids:
             existed += 1
+            # סנכרון: שיחה קיימת בלי משך (למשל השרת לא קיבל את הניתוק) - משלימים מימות
+            if match and match[2] is None and c['seconds'] and match[1]:
+                fill[match[1]] = c['seconds']
             continue
         db.session.add(CallLog(call_id=cid, phone=c['phone'], started_at=st,
                                ended_at=st + timedelta(seconds=c['seconds']), duration_seconds=c['seconds']))
         have_ids.add(cid)
-        have.setdefault(c['phone'], []).append(st)
+        have.setdefault(c['phone'], []).append((st, None, c['seconds'], cid))
         added += 1
         if added % 500 == 0:
             db.session.commit()
+    for rid, secs in fill.items():
+        row = db.session.get(CallLog, rid)
+        if row and row.duration_seconds is None:
+            row.duration_seconds = secs
+            if row.started_at and not row.ended_at:
+                row.ended_at = row.started_at + timedelta(seconds=secs)
     db.session.commit()
     return added, existed, bad
