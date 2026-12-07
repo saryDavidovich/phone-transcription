@@ -1,34 +1,141 @@
 {% extends 'admin/base.html' %}
 {% block title %}דוח שיחות{% endblock %}
-{% block page_title %}דוח שיחות - פילוח לפי תאריכים{% endblock %}
+{% block page_title %}📞 דוח שיחות{% endblock %}
 {% block content %}
-<div style="margin-bottom:10px"><a href="{{ url_for('admin.calls_import') }}" class="btn btn-ghost" style="font-size:12.5px" title="השלמת שיחות שלא נרשמו (מ-21/07/2026) מתוך היומנים של ימות">📥 ייבוא שיחות מימות</a></div>
-<div class="table-card" style="margin-bottom:20px">
-  <div class="table-header"><span class="table-title">📞 ייצוא דוח שיחות (שעון ישראל)</span></div>
-  <form method="get" action="{{ url_for('admin.calls_report_export') }}"
-        style="display:flex; align-items:flex-end; gap:16px; padding:20px; flex-wrap:wrap">
-    <div>
-      <label style="display:block; font-size:13px; color:var(--text3); margin-bottom:6px">מתאריך</label>
-      <input type="date" name="start" value="{{ default_start }}" required
-             style="padding:8px 12px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text)">
-    </div>
-    <div>
-      <label style="display:block; font-size:13px; color:var(--text3); margin-bottom:6px">עד תאריך</label>
-      <input type="date" name="end" value="{{ default_end }}" required
-             style="padding:8px 12px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text)">
-    </div>
-    <button type="submit" class="btn btn-primary" style="padding:10px 20px">
-      ⬇️ הורד אקסל
-    </button>
+{% macro mins(s) %}{% set s = (s or 0)|int %}{{ '{:,}'.format(s // 60) }} דק׳{% if s % 60 %} {{ s % 60 }} שנ׳{% endif %}{% endmacro %}
+{% macro hms(s) %}{% set s = (s or 0)|int %}{{ '%d:%02d:%02d'|format(s // 3600, (s % 3600) // 60, s % 60) }}{% endmacro %}
+{% macro ms(s) %}{% set s = (s or 0)|int %}{% if s >= 3600 %}{{ hms(s) }}{% else %}{{ '%d:%02d'|format(s // 60, s % 60) }}{% endif %}{% endmacro %}
+{% set HM = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'] %}
+{% set WD = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'] %}
+<style>
+.cr-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:10px; margin-bottom:14px }
+.cr-tile { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px }
+.cr-tile .l { font-size:12px; color:var(--text3) } .cr-tile .v { font-size:20px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums }
+.cr-tile .s { font-size:11.5px; color:var(--text3); margin-top:2px; font-variant-numeric:tabular-nums }
+.cr-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:14px; min-width:0 }
+.cr-card h3 { font-size:14.5px; margin:0 0 8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
+.cr-t { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
+.cr-t th { color:var(--text3); font-weight:600; font-size:12px; text-align:right; padding:5px 8px; border-bottom:1px solid var(--border); white-space:nowrap }
+.cr-t td { padding:5px 8px; border-bottom:1px solid var(--border); white-space:nowrap }
+.cr-t tr:last-child td { border-bottom:0 }
+.cr-bar { height:7px; border-radius:4px; background:#14b8a6; min-width:2px }
+.cr-bar-w { width:120px } @media (max-width:700px) { .cr-bar-w { width:60px } }
+.cr-scroll { overflow:auto; max-height:520px }
+.cr-presets a { font-size:12.5px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); text-decoration:none; color:var(--text2); white-space:nowrap }
+.cr-presets a.on { background:#14b8a6; border-color:#14b8a6; color:#fff }
+.cr-grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px } @media (max-width:1000px) { .cr-grid2 { grid-template-columns:minmax(0,1fr) } }
+.cr-mut { color:var(--text3); font-size:12px }
+.cr-in { padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); color:var(--text) }
+</style>
+
+{# --- מתחילת הפעילות --- #}
+<div class="cr-mut" style="margin-bottom:6px;font-weight:600">מתחילת הפעילות{% if first_il %} ({{ first_il.strftime('%d/%m/%Y') }}){% endif %}{% if not mine %} · בלי השיחות שלך{% endif %}</div>
+<div class="cr-row">
+  <div class="cr-tile"><div class="l">סך שיחות</div><div class="v">{{ '{:,}'.format(total_all.calls) }}</div><div class="s">{{ '{:,}'.format(total_all.phones) }} מספרים שונים</div></div>
+  <div class="cr-tile"><div class="l">סך דקות שיחה</div><div class="v">{{ mins(total_all.secs) }}</div><div class="s">{{ hms(total_all.secs) }} שעות</div></div>
+  <div class="cr-tile"><div class="l">ממוצע לשיחה</div><div class="v">{{ ms(total_all.avg) }}</div><div class="s">הארוכה ביותר: {{ ms(total_all.longest) }}</div></div>
+  <div class="cr-tile"><div class="l">שיחות בלי משך</div><div class="v">{{ '{:,}'.format(total_all.open) }}</div><div class="s">לא נרשם להן ניתוק</div></div>
+</div>
+
+{# --- בחירת טווח --- #}
+<div class="cr-card">
+  <form method="get" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+    <label class="cr-mut">מתאריך<br><input class="cr-in" type="date" name="start" value="{{ start }}"></label>
+    <label class="cr-mut">עד תאריך (כולל)<br><input class="cr-in" type="date" name="end" value="{{ end }}"></label>
+    <label style="font-size:13px;display:flex;gap:5px;align-items:center;padding-bottom:8px"><input type="checkbox" name="mine" value="1" {{ 'checked' if mine }} onchange="this.form.requestSubmit()"> כולל השיחות שלי (מנהל)</label>
+    <button class="btn btn-primary">הצג</button>
+    <a class="btn btn-ghost" href="{{ url_for('admin.calls_report_export', start=start, end=end, mine=('1' if mine else None)) }}">⬇️ אקסל</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin.calls_import') }}" title="ייבוא וסנכרון שיחות מהיומנים של ימות">📥 ייבוא מימות</a>
   </form>
-  <div style="padding:0 20px 20px; font-size:13px; color:var(--text3); line-height:1.6">
-    הדוח כולל, לכל מספר טלפון בטווח שנבחר: מספר השיחות וסך זמן השיחה (בפורמט שעות:דקות:שניות).
-    התאריכים מתפרשים לפי שעון ישראל (כולל התאמה אוטומטית לשעון קיץ/חורף) — היום מתחיל ומסתיים
-    ב-00:00 שעון ישראל, לא UTC.
-    <br>
-    שים לב: הנתונים מתבססים על טבלת <code>call_logs</code>, שמתמלאת רק משיחות שהתבצעו
-    <b>אחרי</b> שחיבור ה-IVR ל-<code>/api/call/start</code> ו-<code>/api/call/end</code> הופעל.
-    שיחות מלפני כן לא ייכללו.
+  {% set m = '1' if mine else None %}
+  <div class="cr-presets" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+    {% for lbl, a, b in [('היום', today, today), ('אתמול', yesterday, yesterday), ('7 ימים', week_ago, today), ('החודש', month_start, today), ('חודש קודם', prev_m_start, prev_m_end)] %}
+    <a class="{{ 'on' if start == a and end == b }}" href="{{ url_for('admin.calls_report', start=a, end=b, mine=m) }}">{{ lbl }}</a>{% endfor %}
+    <a class="{{ 'on' if first_il and start == first_il.strftime('%Y-%m-%d') and end == today }}" href="{{ url_for('admin.calls_report', range='all', mine=m) }}">מתחילת הפעילות</a>
   </div>
 </div>
+
+{# --- סיכום הטווח --- #}
+<div class="cr-mut" style="margin-bottom:6px;font-weight:600">{% if start == end %}{{ start[8:] }}/{{ start[5:7] }}/{{ start[:4] }}{% else %}{{ start[8:] }}/{{ start[5:7] }}/{{ start[:4] }} – {{ end[8:] }}/{{ end[5:7] }}/{{ end[:4] }}{% endif %}</div>
+<div class="cr-row">
+  <div class="cr-tile"><div class="l">שיחות</div><div class="v">{{ '{:,}'.format(total_rng.calls) }}</div>{% if days|length > 1 %}<div class="s">ממוצע {{ '%.1f'|format(total_rng.calls / days|length) }} ליום פעיל</div>{% endif %}</div>
+  <div class="cr-tile"><div class="l">דקות שיחה</div><div class="v">{{ mins(total_rng.secs) }}</div><div class="s">{{ hms(total_rng.secs) }} שעות</div></div>
+  <div class="cr-tile"><div class="l">מספרים שונים</div><div class="v">{{ '{:,}'.format(total_rng.phones) }}</div><div class="s">{{ '{:,}'.format(new_callers) }} התקשרו לראשונה</div></div>
+  <div class="cr-tile"><div class="l">ממוצע לשיחה</div><div class="v">{{ ms(total_rng.avg) }}</div><div class="s">הארוכה ביותר: {{ ms(total_rng.longest) }}</div></div>
+</div>
+
+<div class="cr-grid2">
+  {# --- לפי יום --- #}
+  <div class="cr-card">
+    <h3>📅 לפי יום <span class="cr-mut">{{ days|length }} ימים עם שיחות</span></h3>
+    {% set mx = (days|map(attribute='secs')|max) if days else 0 %}
+    <div class="cr-scroll"><table class="cr-t no-fit">
+      <thead><tr><th>תאריך</th><th>יום</th><th>שיחות</th><th>מספרים</th><th>דקות שיחה</th><th></th></tr></thead>
+      <tbody>{% for r in days %}{% set d = r.k %}<tr>
+        <td><a href="{{ url_for('admin.calls_report', start=d, end=d, mine=m) }}" style="color:inherit">{{ d[8:] }}/{{ d[5:7] }}/{{ d[:4] }}</a></td>
+        <td class="cr-mut">{{ WD[day_dow[d]] }}</td>
+        <td>{{ r.calls }}</td><td>{{ r.phones }}</td><td>{{ mins(r.secs) }}</td>
+        <td class="cr-bar-w"><div class="cr-bar" style="width:{{ (100 * r.secs / mx)|round(1) if mx else 0 }}%"></div></td>
+      </tr>{% else %}<tr><td colspan="6" class="cr-mut">אין שיחות בטווח</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+
+  {# --- לפי חודש (מתחילת הפעילות) --- #}
+  <div class="cr-card">
+    <h3>🗓️ לפי חודש <span class="cr-mut">מתחילת הפעילות</span></h3>
+    {% set mxm = (months|map(attribute='secs')|max) if months else 0 %}
+    <div class="cr-scroll"><table class="cr-t no-fit">
+      <thead><tr><th>חודש</th><th>שיחות</th><th>מספרים</th><th>דקות שיחה</th><th>ממוצע</th><th></th></tr></thead>
+      <tbody>{% for r in months %}{% set y, mo = r.k[:4], r.k[5:]|int %}<tr>
+        <td><a href="{{ url_for('admin.calls_report', start=r.k ~ '-01', end=month_ends[r.k], mine=m) }}" style="color:inherit">{{ HM[mo] }} {{ y }}</a></td>
+        <td>{{ '{:,}'.format(r.calls) }}</td><td>{{ '{:,}'.format(r.phones) }}</td><td>{{ mins(r.secs) }}</td>
+        <td class="cr-mut">{{ ms((r.secs / (r.calls - r.open))|int if r.calls - r.open else 0) }}</td>
+        <td class="cr-bar-w"><div class="cr-bar" style="width:{{ (100 * r.secs / mxm)|round(1) if mxm else 0 }}%"></div></td>
+      </tr>{% else %}<tr><td colspan="6" class="cr-mut">אין שיחות</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+
+  {# --- לפי שעה --- #}
+  <div class="cr-card">
+    <h3>🕘 לפי שעה ביום <span class="cr-mut">בטווח שנבחר</span></h3>
+    {% set mxh = (hours.values()|map(attribute='calls')|max) if hours else 0 %}
+    <table class="cr-t no-fit">
+      <thead><tr><th>שעה</th><th>שיחות</th><th>דקות שיחה</th><th></th></tr></thead>
+      <tbody>{% for h in range(24) %}{% set r = hours.get(h) %}{% if r %}<tr>
+        <td>{{ '%02d:00'|format(h) }}</td><td>{{ r.calls }}</td><td>{{ mins(r.secs) }}</td>
+        <td class="cr-bar-w"><div class="cr-bar" style="width:{{ (100 * r.calls / mxh)|round(1) if mxh else 0 }}%"></div></td>
+      </tr>{% endif %}{% else %}{% endfor %}{% if not hours %}<tr><td colspan="4" class="cr-mut">אין שיחות בטווח</td></tr>{% endif %}</tbody>
+    </table>
+  </div>
+
+  <div>
+    {# --- לפי יום בשבוע --- #}
+    <div class="cr-card">
+      <h3>📆 לפי יום בשבוע <span class="cr-mut">בטווח שנבחר</span></h3>
+      {% set mxw = (wdays.values()|map(attribute='calls')|max) if wdays else 0 %}
+      <table class="cr-t no-fit">
+        <thead><tr><th>יום</th><th>שיחות</th><th>דקות שיחה</th><th></th></tr></thead>
+        <tbody>{% for w in range(7) %}{% set r = wdays.get(w) %}{% if r %}<tr>
+          <td>{{ WD[w] }}</td><td>{{ r.calls }}</td><td>{{ mins(r.secs) }}</td>
+          <td class="cr-bar-w"><div class="cr-bar" style="width:{{ (100 * r.calls / mxw)|round(1) if mxw else 0 }}%"></div></td>
+        </tr>{% endif %}{% endfor %}{% if not wdays %}<tr><td colspan="4" class="cr-mut">אין שיחות בטווח</td></tr>{% endif %}</tbody>
+      </table>
+    </div>
+
+    {# --- מתקשרים מובילים --- #}
+    <div class="cr-card">
+      <h3>👥 המתקשרים המובילים <span class="cr-mut">לפי דקות, בטווח שנבחר</span></h3>
+      <div class="cr-scroll" style="max-height:420px"><table class="cr-t no-fit">
+        <thead><tr><th>טלפון</th><th>לקוח</th><th>שיחות</th><th>דקות שיחה</th></tr></thead>
+        <tbody>{% for r in top %}{% set c = names.get(r.k) %}<tr>
+          <td dir="ltr" style="text-align:right">{{ r.k }}</td>
+          <td>{% if c %}<a href="{{ url_for('admin.customer_detail', id=c[0]) }}">{{ c[1] or 'לקוח' }}</a>{% else %}<span class="cr-mut">—</span>{% endif %}</td>
+          <td>{{ r.calls }}</td><td>{{ mins(r.secs) }}</td>
+        </tr>{% else %}<tr><td colspan="4" class="cr-mut">אין שיחות בטווח</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+<div class="cr-mut" style="line-height:1.6">כל הזמנים לפי שעון ישראל. דקות שיחה - מהכניסה למערכת עד הניתוק; שיחה שלא נרשם לה ניתוק נספרת בשיחות אבל לא בדקות.
+שיחות מלפני 21/07/2026 ועד התיקון הושלמו מהיומנים של ימות.</div>
 {% endblock %}

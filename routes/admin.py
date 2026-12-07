@@ -3843,12 +3843,69 @@ def _il_day_range_to_utc(start_str, end_str):
 @admin_bp.route('/calls-report')
 @login_required
 def calls_report():
+    """דוח שיחות: סיכומים מתחילת הפעילות, לפי חודש, ולטווח נבחר - לפי יום, לפי שעה, מתקשרים מובילים.
+    הכל לפי שעון ישראל. כברירת מחדל בלי השיחות של המנהל (בדיקות), עם אפשרות לכלול."""
     from zoneinfo import ZoneInfo
-    today_il = datetime.now(ZoneInfo('Asia/Jerusalem')).strftime('%Y-%m-%d')
-    default_start = request.args.get('start', today_il)
-    default_end = request.args.get('end', today_il)
-    return render_template('admin/calls_report.html',
-        default_start=default_start, default_end=default_end)
+    from sqlalchemy import text as _t
+    from services.customer_auth import ADMIN_PHONE
+    il_now = datetime.now(ZoneInfo('Asia/Jerusalem'))
+    today = il_now.strftime('%Y-%m-%d')
+    def _d(v, dflt):
+        try:
+            return datetime.strptime(v, '%Y-%m-%d').strftime('%Y-%m-%d')
+        except (TypeError, ValueError):
+            return dflt
+    mine = request.args.get('mine') == '1'
+    first_row = db.session.execute(_t("SELECT min(started_at) FROM call_logs")).scalar()
+    first_il = first_row.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo('Asia/Jerusalem')) if first_row else None
+    if request.args.get('range') == 'all' and first_il:
+        start = first_il.strftime('%Y-%m-%d')
+        end = today
+    else:
+        start = _d(request.args.get('start'), il_now.strftime('%Y-%m-01'))
+        end = _d(request.args.get('end'), today)
+    if end < start:
+        start, end = end, start
+    s_utc, e_utc = _il_day_range_to_utc(start, end)
+    LOC = "timezone('Asia/Jerusalem', timezone('UTC', started_at))"
+    excl = '' if mine else ' AND phone <> :adm'
+    P = {'adm': ADMIN_PHONE, 's': s_utc, 'e': e_utc}
+    def q(sql, **extra):
+        return db.session.execute(_t(sql), {**P, **extra}).fetchall()
+    AGG = ("count(*) AS calls, coalesce(sum(duration_seconds),0) AS secs, count(DISTINCT phone) AS phones, "
+           "count(*) - count(duration_seconds) AS open, coalesce(max(duration_seconds),0) AS longest")
+    def tot(where):
+        r = q(f"SELECT {AGG} FROM call_logs WHERE 1=1 {where}{excl}")[0]
+        d = dict(r._mapping)
+        done = d['calls'] - d['open']
+        d['avg'] = int(d['secs'] / done) if done else 0
+        return d
+    total_all = tot('')
+    total_rng = tot(' AND started_at >= :s AND started_at < :e')
+    new_callers = q(f"SELECT count(*) FROM (SELECT phone, min(started_at) f FROM call_logs WHERE 1=1{excl} GROUP BY phone) x "
+                    "WHERE f >= :s AND f < :e")[0][0]
+    months = q(f"SELECT to_char({LOC}, 'YYYY-MM') AS k, {AGG} FROM call_logs WHERE 1=1{excl} GROUP BY 1 ORDER BY 1 DESC")
+    days = q(f"SELECT to_char({LOC}, 'YYYY-MM-DD') AS k, {AGG} FROM call_logs WHERE started_at >= :s AND started_at < :e{excl} "
+             "GROUP BY 1 ORDER BY 1 DESC")
+    hours = {int(r[0]): r for r in q(f"SELECT extract(hour FROM {LOC}) AS h, {AGG} FROM call_logs "
+                                      f"WHERE started_at >= :s AND started_at < :e{excl} GROUP BY 1")}
+    wdays = {int(r[0]): r for r in q(f"SELECT extract(dow FROM {LOC}) AS h, {AGG} FROM call_logs "
+                                      f"WHERE started_at >= :s AND started_at < :e{excl} GROUP BY 1")}
+    top = q(f"SELECT phone AS k, {AGG} FROM call_logs WHERE started_at >= :s AND started_at < :e{excl} "
+            "GROUP BY phone ORDER BY secs DESC LIMIT 25")
+    names = {c.phone: (c.id, c.name) for c in Customer.query.filter(Customer.phone.in_([r.k for r in top] or ['-'])).all()}
+    return render_template('admin/calls_report.html', default_start=start, default_end=end, start=start, end=end,
+                           today=today, mine=mine, admin_phone=ADMIN_PHONE, first_il=first_il,
+                           total_all=total_all, total_rng=total_rng, new_callers=new_callers, months=months, days=days,
+                           hours=hours, wdays=wdays, top=top, names=names,
+                           day_dow={r.k: (datetime.strptime(r.k, '%Y-%m-%d').weekday() + 1) % 7 for r in days},
+                           month_ends={r.k: ((datetime.strptime(r.k + '-01', '%Y-%m-%d') + timedelta(days=32)).replace(day=1)
+                                             - timedelta(days=1)).strftime('%Y-%m-%d') for r in months},
+                           month_start=il_now.strftime('%Y-%m-01'),
+                           week_ago=(il_now - timedelta(days=6)).strftime('%Y-%m-%d'),
+                           yesterday=(il_now - timedelta(days=1)).strftime('%Y-%m-%d'),
+                           prev_m_start=(il_now.replace(day=1) - timedelta(days=1)).strftime('%Y-%m-01'),
+                           prev_m_end=(il_now.replace(day=1) - timedelta(days=1)).strftime('%Y-%m-%d'))
 
 
 @admin_bp.route('/calls-report/export')
@@ -3870,7 +3927,11 @@ def calls_report_export():
     calls = CallLog.query.filter(
         CallLog.started_at >= start_utc,
         CallLog.started_at < end_utc
-    ).all()
+    )
+    if request.args.get('mine') != '1':
+        from services.customer_auth import ADMIN_PHONE
+        calls = calls.filter(CallLog.phone != ADMIN_PHONE)
+    calls = calls.all()
 
     agg = defaultdict(lambda: {'count': 0, 'total_seconds': 0, 'incomplete': 0})
     for c in calls:
@@ -3910,9 +3971,38 @@ def calls_report_export():
     for cell in ws[ws.max_row]:
         cell.font = Font(bold=True)
 
-    for col in ws.columns:
-        max_length = max(len(str(cell.value or '')) for cell in col)
-        ws.column_dimensions[col[0].column_letter].width = max(max_length + 2, 12)
+    # גיליונות סיכום לפי יום ולפי חודש (שעון ישראל)
+    from zoneinfo import ZoneInfo
+    _il, _utc = ZoneInfo('Asia/Jerusalem'), ZoneInfo('UTC')
+    by_day = defaultdict(lambda: {'count': 0, 'secs': 0, 'phones': set()})
+    by_month = defaultdict(lambda: {'count': 0, 'secs': 0, 'phones': set()})
+    for c in calls:
+        loc = c.started_at.replace(tzinfo=_utc).astimezone(_il)
+        for key, bucket in ((loc.strftime('%Y-%m-%d'), by_day), (loc.strftime('%Y-%m'), by_month)):
+            b = bucket[key]
+            b['count'] += 1
+            b['secs'] += c.duration_seconds or 0
+            b['phones'].add(c.phone)
+    for title, bucket in (('לפי יום', by_day), ('לפי חודש', by_month)):
+        sh = wb.create_sheet(title)
+        sh.sheet_view.rightToLeft = True
+        sh.append(['תאריך' if bucket is by_day else 'חודש', 'שיחות', 'מספרים שונים', 'דקות שיחה', 'זמן שיחה (ש:ד:ש)', 'שניות'])
+        for cell in sh[1]:
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill(start_color='2563EB', end_color='2563EB', fill_type='solid')
+        for k in sorted(bucket):
+            b = bucket[k]
+            sh.append([k, b['count'], len(b['phones']), round(b['secs'] / 60, 2), fmt_dur(b['secs']), b['secs']])
+        sh.append([])
+        sh.append(['סה"כ', sum(b['count'] for b in bucket.values()), len({p for b in bucket.values() for p in b['phones']}),
+                   round(total_seconds / 60, 2), fmt_dur(total_seconds), total_seconds])
+        for cell in sh[sh.max_row]:
+            cell.font = Font(bold=True)
+
+    for sheet in wb.worksheets:
+        for col in sheet.columns:
+            max_length = max(len(str(cell.value or '')) for cell in col)
+            sheet.column_dimensions[col[0].column_letter].width = max(max_length + 2, 12)
 
     output = io.BytesIO()
     wb.save(output)
