@@ -366,6 +366,7 @@
 <div id="recNewBanner" onclick="location.reload()" style="margin-top:20px"></div>
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">🎧 הקלטות</span>
+    <a href="{{ url_for('admin.customer_yemot_recording', id=customer.id) }}" style="font-size:12.5px" title="להקלטה שנשמרה בימות אבל לא הגיעה לאתר">📥 הוספת הקלטה מימות</a>
     {% if recordings_total > recordings|length %}<a href="?all=1" style="font-size:13px;color:var(--accent)">מוצגות {{ recordings|length }} האחרונות מתוך {{ recordings_total }} · הצג הכל</a>{% endif %}</div>
   <table>
     <thead><tr>
@@ -833,7 +834,7 @@ function confirmOcrDelete() {
   {% for m in admin_msgs %}
     <div class="cd-am {{ 'new' if m.new else ('prog' if m.open else '') }}">
       <div class="cd-am-head">
-        <span>{{ '💳 נדרים פלוס' if m.kind == 'nedarim' else {'email_bounce':'✉ מייל נדחה','recording_error':'❌ הקלטה נכשלה','web':'🌐 מהאתר'}.get(m.source, '📞 הודעת טלפון') }}</span>
+        <span>{{ '💳 נדרים פלוס' if m.kind == 'nedarim' else {'email_bounce':'✉ מייל נדחה','recording_error':'❌ הקלטה נכשלה','no_target':'📭 הקלטה בלי יעד','web':'🌐 מהאתר'}.get(m.source, '📞 הודעת טלפון') }}</span>
         <span style="color:var(--text2)">{{ m.at | il_time('%d/%m/%Y %H:%M') if m.at else '' }}</span>
         <span class="cd-am-st">{{ {'new':'🔴 חדש','in_progress':'🟡 בטיפול','done':'✔ טופל'}.get(m.status, m.status) }}</span>
         <span style="flex:1"></span>

@@ -1,0 +1,24 @@
+{% extends 'admin/base.html' %}
+{% block title %}הקלטה מימות{% endblock %}
+{% block page_title %}📥 הוספת הקלטה מימות ללקוח {{ customer.phone }}{% endblock %}
+{% block content %}
+<div class="card" style="margin-bottom:16px;line-height:1.7;font-size:13.5px">
+  להקלטה שנשמרה בימות אבל לא הגיעה לאתר. בחרו את הקובץ לפי השעה והגודל (הקלטה של 15 דקות ≈ 15MB),
+  והוא יתווסף ללקוח ויתומלל{% if customer.email or customer.fax %} ויישלח ל-<b dir="ltr">{{ customer.email or customer.fax }}</b>{% else %} (ללקוח אין מייל/פקס - התמלול יישמר בכרטיס){% endif %}.
+  החיוב כרגיל לפי האורך. <a href="{{ url_for('admin.customer_detail', id=customer.id) }}">חזרה לכרטיס</a>
+</div>
+{% if err %}<div class="card" style="color:#dc2626">⚠ {{ err }}</div>{% endif %}
+<div class="table-card">
+  <div class="table-header"><span class="table-title">ivr2:{{ folder }} - 60 הקבצים האחרונים</span></div>
+  <table class="no-fit"><thead><tr><th>קובץ</th><th>תאריך</th><th>גודל</th><th></th></tr></thead><tbody>
+  {% for f in files %}<tr>
+    <td dir="ltr" style="text-align:right">{{ f.name }}</td><td dir="ltr" style="text-align:right">{{ f.date }}</td>
+    <td>{% if f.size %}{{ '%.1f'|format((f.size|int) / 1048576) }} MB{% endif %}</td>
+    <td><a class="btn btn-ghost" style="font-size:12px;padding:3px 10px" target="_blank" rel="noopener"
+           href="{{ url_for('admin.yemot_file_play', name=f.name) }}">▶ השמעה</a>
+      <form method="post" style="display:inline" onsubmit="return confirm('להוסיף את {{ f.name }} ללקוח ולתמלל?')">
+        <input type="hidden" name="file" value="{{ f.name }}"><button class="btn btn-primary" style="font-size:12px;padding:3px 10px">📥 הוסף ותמלל</button></form></td>
+  </tr>{% else %}<tr><td colspan="4" style="color:var(--text3)">אין קבצים</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

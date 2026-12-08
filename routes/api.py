@@ -365,6 +365,22 @@ def update_customer():
         welcome_if_new(old_email, data['email'], customer.name, phone, customer.balance)
     return jsonify({'ok': True})
 
+def _notify_no_target(customer, phone, rec):
+    """הודעה למנהל: הקלטה שהתקבלה בלי מייל/פקס - כדי להשיג יעד ולשלוח מכרטיס הלקוח."""
+    try:
+        from models import ManagerMessage
+        db.session.add(ManagerMessage(
+            phone=(phone or customer.phone or '—')[:20], name=(customer.name or None) and customer.name[:100],
+            source='no_target', status='new',
+            transcript=(f'📭 הלקוח הקליט וניתק לפני שבחר לאן לשלוח (אין לו מייל או פקס שמורים). '
+                        f'ההקלטה #{rec.id} מתומללת ונשמרת בכרטיס הלקוח, אבל לא נשלחה לשום מקום. '
+                        f'יש להשיג מייל או פקס, לשמור בכרטיס, ולשלוח את ההקלטה מסרגל ההקלטות בכרטיס.')))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.warning(f'no-target notice failed: {e}')
+
+
 @api_bp.route('/transcribe', methods=['POST'])
 def transcribe():
     data = request.json
@@ -393,8 +409,15 @@ def transcribe():
     _eff_email, _eff_fax, _eff_method = effective_contact(customer, phone)
     if not delivered_to:
         delivered_to = _eff_email or _eff_fax or ''
+        if delivered_to and not delivery_method:
+            delivery_method = 'fax' if delivered_to == _eff_fax else 'email'
     if not delivery_method:
         delivery_method = _eff_method or 'email'
+    # אין לאן לשלוח (לקוח חדש שניתק אחרי ההקלטה לפני שבחר מייל/פקס): מתמללים ושומרים בכרטיס,
+    # בלי שליחה, ומודיעים למנהל - במקום שההקלטה תאבד
+    no_target = not delivered_to
+    if no_target:
+        delivery_method = 'none'
 
     existing = Recording.query.filter_by(call_id=call_id).first()
     if existing:
@@ -440,6 +463,8 @@ def transcribe():
         rec.excel_mode = excel_mode
     db.session.add(rec)
     db.session.commit()
+    if no_target:
+        _notify_no_target(customer, phone, rec)
 
     if maintenance_on:
         return jsonify({'ok': True, 'call_id': call_id, 'queued_maintenance': True})

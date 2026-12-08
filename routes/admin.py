@@ -1216,6 +1216,55 @@ def delete_customer(id):
     flash(f'לקוח {phone} נמחק בהצלחה')
     return redirect(url_for('admin.customers'))
 
+@admin_bp.route('/customers/<int:id>/yemot-recording', methods=['GET', 'POST'])
+@login_required
+def customer_yemot_recording(id):
+    """הוספת הקלטה מתיקיית ההקלטות בימות ללקוח ותמלולה - להקלטה שלא הגיעה לאתר
+    (למשל לקוח שניתק לפני שבחר יעד, לפני התיקון של 08.12.2026). נשלחת ליעד של הלקוח, אם יש."""
+    import uuid
+    from services import yemot_calls_import as Y
+    from services.customer_phones import effective_contact
+    from services.transcribe import transcribe_async
+    customer = Customer.query.get_or_404(id)
+    folder = '/recordings'
+    if request.method == 'POST':
+        name = (request.form.get('file') or '').strip()
+        if not re.fullmatch(r'[\w\-]{1,40}\.(wav|mp3)', name):
+            flash('⚠ שם קובץ לא תקין')
+            return redirect(url_for('admin.customer_yemot_recording', id=id))
+        path = f'{folder}/{name}'
+        rec_url = f'https://www.call2all.co.il/ym/api/DownloadFile?token={Y.token()}&path=ivr2:{path}'
+        em, fx, method = effective_contact(customer, customer.phone)
+        to = (fx if method == 'fax' else em) or em or fx or ''
+        method = ('fax' if to and to == fx else 'email') if to else 'none'
+        call_id = f'ym-{name.rsplit(".", 1)[0]}-{uuid.uuid4().hex[:6]}'
+        rec = Recording(call_id=call_id, customer_id=customer.id, duration_seconds=0, status='processing',
+                        delivery_method=method, delivered_to=to, rec_url=rec_url,
+                        transcription_tier='basic', language='he', output_language='he')
+        db.session.add(rec)
+        db.session.commit()
+        transcribe_async(call_id, rec_url, customer.id, method, to, 0, 'basic', 'he', 'he')
+        flash(f'✔ {name} נוסף ללקוח ונשלח לתמלול' + (f' - התמלול יישלח ל-{to}' if to else ' (אין ללקוח מייל/פקס - יישמר בכרטיס בלבד)'))
+        return redirect(url_for('admin.customer_detail', id=id))
+    dirs, files, err = Y.list_dir(folder)
+    def num(f):
+        m = re.match(r'(\d+)', f['name'])
+        return int(m.group(1)) if m else -1
+    files = sorted([f for f in files if re.search(r'\.(wav|mp3)$', f['name'], re.I)], key=num, reverse=True)[:60]
+    return render_template('admin/yemot_recording.html', customer=customer, files=files, err=err, folder=folder)
+
+
+@admin_bp.route('/yemot-file/<name>')
+@login_required
+def yemot_file_play(name):
+    """השמעת קובץ מתיקיית ההקלטות בימות (הפניה ישירה לימות, כמו בהורדת הקלטות - נטפרי חוסם שמע מהאתר)."""
+    from services import yemot_calls_import as Y
+    if not re.fullmatch(r'[\w\-]{1,40}\.(wav|mp3)', name):
+        from flask import abort
+        abort(404)
+    return redirect(f'https://www.call2all.co.il/ym/api/DownloadFile?token={Y.token()}&path=ivr2:/recordings/{name}')
+
+
 @admin_bp.route('/customers/<int:id>/credit', methods=['POST'])
 @login_required
 def credit_customer(id):
