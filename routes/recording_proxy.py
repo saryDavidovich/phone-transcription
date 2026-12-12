@@ -370,6 +370,16 @@ def _serializer(app=None):
     return URLSafeSerializer(app.config['SECRET_KEY'], salt=_SALT)
 
 
+def _dl_name(rec, recording_id, ext):
+    """שם קובץ להורדה ללקוח: תאריך ושעת ההקלטה - לא המספר הסידורי (שחושף כמה הקלטות יש במערכת)."""
+    try:
+        from zoneinfo import ZoneInfo
+        when = rec.created_at.replace(tzinfo=ZoneInfo('UTC')).astimezone(ZoneInfo('Asia/Jerusalem'))
+        return f'הקלטה {when:%d-%m-%Y %H-%M}.{ext}'
+    except Exception:
+        return f'הקלטה.{ext}'
+
+
 def recording_download_url(recording_id):
     """בונה קישור להורדת הקלטה דרך השרת שלנו - לא חושף שום פרט על ימות המשיח.
     יש לקרוא לפונקציה הזו מתוך app context פעיל (כל מקומות הקריאה כבר
@@ -669,7 +679,7 @@ def download_recording(token):
     return plain_audio_response(
         content=content,
         content_type=content_type,
-        hebrew_filename=f'הקלטה {recording_id}.{ext}',
+        hebrew_filename=_dl_name(rec, recording_id, ext),
         ascii_fallback=f'recording.{ext}',
     )
 
@@ -703,7 +713,7 @@ def download_recording_chunk(token, index):
         _clear_cache(recording_id)
 
     return jsonify({
-        'filename': f'הקלטה {recording_id}.wav',
+        'filename': _dl_name(rec, recording_id, 'wav'),
         'mimetype': content_type,
         'index': index,
         'total_chunks': total_chunks,
