@@ -72,6 +72,9 @@ def _is_phone_recording_url(url):
 
 
 _ALEF_RETRY = {}   # call_id -> כמה ניסיונות חוזרים מאוחרים כבר נעשו (אלף בוט לא זמין)
+ALEF_NO_SPEECH = '__no_speech__'   # _alefbot_submit: לא נמצא דיבור בהקלטה - לא נשלח לאלף בוט
+NO_SPEECH_TEXT = '[לא נמצא דיבור בהקלטה]'
+NO_SPEECH_SECONDS = 3.0            # פחות מזה דיבור (צלצולים, "הלו?", שקט) - לא שולחים לתמלול מקצועי
 
 
 def transcribe_async(call_id, rec_url, customer_id, delivery_method, delivered_to, duration_seconds, transcription_tier='basic', language='he', output_language='he'):
@@ -177,6 +180,10 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
                 # שפת פלט: 'he' = תרגם לעברית, 'original' (או כל ערך אחר) = השאר בשפת ההקלטה
                 translate_heb = (output_language == 'he')
                 job_id, actual_duration = _alefbot_submit(rec_url, call_id, model_tier=alefbot_tier, translate_to_hebrew=translate_heb)
+
+                if job_id == ALEF_NO_SPEECH:
+                    _finish_no_speech(call_id, customer_id, delivery_method, delivered_to, actual_duration)
+                    return
 
                 if job_id:
                     _ALEF_RETRY.pop(call_id, None)
@@ -824,6 +831,27 @@ def _alefbot_submit_once(rec_url, call_id, model_tier='standard', translate_to_h
             # פורמט שלא הצלחנו להמיר - שולחים את המקור כמו שהוא (כמו פעם)
             upload_path, actual_duration = src[0], 0
             log.warning(f"AlefBot: לא הומר, נשלח המקור כמו שהוא ({os.path.getsize(upload_path)} bytes)")
+        # זיהוי דיבור (services/vad.py), כמו בתמלול הרגיל: לאלף בוט נשלח רק הדיבור. הקלטה של כמה דקות
+        # בלי דיבור (מחכים על הקו / צלצולים / אין מענה) קיבלה ממנו טקסט שלא נאמר ("הזיות", תלונה מ-13.12.2026).
+        # הלקוח מחויב לפי האורך המקורי, ובקובץ שנשמר / נשלח להורדה לא נוגעים.
+        if prepared:
+            from services import vad as VAD
+            _plan = VAD.plan_for(upload_path, 10 ** 9)
+            if _plan:
+                _p, _speech, _total = _plan
+                if _speech < NO_SPEECH_SECONDS:
+                    log.warning(f"AlefBot: אין דיבור בהקלטה ({_speech:.1f}s מתוך {_total:.0f}s) - לא נשלח ({call_id})")
+                    return ALEF_NO_SPEECH, actual_duration or int(_total), False
+                if _speech < _total * 0.9:
+                    segs = [seg for ch in _p for seg in ch]
+                    speech_path = upload_path + '.speech.wav'
+                    VAD.write_speech_wav(upload_path, segs, speech_path)
+                    try:
+                        os.remove(upload_path)
+                    except OSError:
+                        pass
+                    os.replace(speech_path, upload_path)
+                    log.info(f"AlefBot: נשלח רק הדיבור - {_speech:.0f}s מתוך {_total:.0f}s ({call_id})")
         size_bytes = os.path.getsize(upload_path)
         log.info(f"AlefBot: מוכן להעלאה {size_bytes} bytes, Duration: {actual_duration}s")
 
@@ -880,11 +908,35 @@ def _alefbot_submit_once(rec_url, call_id, model_tier='standard', translate_to_h
         audio_prep.cleanup(prepared, src)
 
 
+def _finish_no_speech(call_id, customer_id, delivery_method, delivered_to, duration):
+    """תמלול מקצועי של הקלטה בלי דיבור: לא נשלח לאלף בוט, לא מחויב. ללקוח במייל נשלחת הודעה
+    "לא נמצא דיבור בהקלטה" (כדי שלא יחכה לתמלול); בפקס - לא שולחים דף ריק, רק שומרים."""
+    from app import db
+    from models import Recording, Customer
+    db.session.remove()
+    rec = Recording.query.filter_by(call_id=call_id).first()
+    customer = Customer.query.get(customer_id)
+    if rec:
+        rec.transcript = NO_SPEECH_TEXT
+        rec.cost = 0.0
+        if duration:
+            rec.duration_seconds = duration
+        rec.status = 'delivered'
+        db.session.commit()
+    if delivery_method == 'email' and delivered_to and customer:
+        from routes.recording_proxy import recording_download_url
+        _send_email(delivered_to, NO_SPEECH_TEXT + '\n\nבהקלטה לא נמצא דיבור, ולכן לא בוצע תמלול ולא חויבתם.',
+                    customer, recording_download_url(rec.id) if rec else '', duration or 0, is_premium=True)
+    log.info(f"AlefBot: {call_id} - אין דיבור, נסגר בלי חיוב ({delivery_method})")
+
+
 def alefbot_transcribe_wait(rec_url, ref, translate_to_hebrew=True, max_minutes=45):
     """תמלול מקצועי (אלף בוט) לעבודות שאינן הקלטת לקוח (למשל העלאה של מוסד): שולח, ממתין לסיום
     בבדיקה כל 20 שניות, ומחזיר (טקסט, משך בשניות). כשל - (None, 0).
     (ה-webhook של אלף בוט לא ימצא הקלטה עם המזהה הזה - הוא פשוט יתעלם; התוצאה נאספת כאן.)"""
     job_id, duration = _alefbot_submit(rec_url, ref, model_tier='standard', translate_to_hebrew=translate_to_hebrew)
+    if job_id == ALEF_NO_SPEECH:
+        return NO_SPEECH_TEXT, duration
     if not job_id:
         return None, 0
     api_key = os.environ.get('ALEFBOT_API_KEY')

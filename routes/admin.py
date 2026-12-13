@@ -3624,7 +3624,11 @@ def test_transcribe():
                 # AlefBot — שלח ישירות
                 from services.transcribe import _alefbot_submit
                 job_id, duration = _alefbot_submit(rec_url, f"test_{uuid.uuid4().hex[:8]}")
-                flash(f'אלף בוט קיבל את הקובץ — job_id: {job_id}. התמלול יגיע ב-webhook.')
+                from services.transcribe import ALEF_NO_SPEECH
+                if job_id == ALEF_NO_SPEECH:
+                    flash('לא נמצא דיבור בקובץ - לא נשלח לאלף בוט')
+                else:
+                    flash(f'אלף בוט קיבל את הקובץ — job_id: {job_id}. התמלול יגיע ב-webhook.')
                 return redirect(url_for('admin.test_transcribe'))
 
             if not transcript:

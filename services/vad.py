@@ -166,3 +166,23 @@ def plan_for(wav_path, max_seconds=300):
     segs, total = res
     speech = sum(e - s for s, e in segs)
     return plan_chunks(segs, max_seconds), speech, total
+
+
+def write_speech_wav(wav_path, segments, out_path):
+    """כותב לקובץ WAV את הדיבור בלבד (כל הקטעים ברצף, חצי שנייה שקט ביניהם) - בזרימה, בלי לטעון
+    את ההקלטה כולה לזיכרון. משמש לתמלול המקצועי (אלף בוט), שמקבל קובץ אחד."""
+    gap = b'\x00\x00' * int(SR * JOIN_SILENCE_S)
+    with wave.open(wav_path, 'rb') as w, wave.open(out_path, 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(SR)
+        for j, (s, e) in enumerate(segments):
+            if j:
+                out.writeframes(gap)
+            w.setpos(int(s * SR))
+            left = int((e - s) * SR)
+            while left > 0:
+                n = min(left, SR * 30)
+                out.writeframes(w.readframes(n))
+                left -= n
+    return out_path
