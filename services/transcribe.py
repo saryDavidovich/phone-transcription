@@ -909,25 +909,21 @@ def _alefbot_submit_once(rec_url, call_id, model_tier='standard', translate_to_h
 
 
 def _finish_no_speech(call_id, customer_id, delivery_method, delivered_to, duration):
-    """תמלול מקצועי של הקלטה בלי דיבור: לא נשלח לאלף בוט, לא מחויב. ללקוח במייל נשלחת הודעה
-    "לא נמצא דיבור בהקלטה" (כדי שלא יחכה לתמלול); בפקס - לא שולחים דף ריק, רק שומרים."""
+    """תמלול מקצועי של הקלטה בלי דיבור: לא נשלח לאלף בוט (אין לו ממה להמציא טקסט), ומסתיים בדיוק
+    כמו תמלול רגיל בלי דיבור - חיוב לפי האורך, וללקוח נשלח "לא נמצא דיבור בהקלטה"."""
     from app import db
-    from models import Recording, Customer
+    from models import Recording
     db.session.remove()
     rec = Recording.query.filter_by(call_id=call_id).first()
-    customer = Customer.query.get(customer_id)
-    if rec:
-        rec.transcript = NO_SPEECH_TEXT
-        rec.cost = 0.0
-        if duration:
-            rec.duration_seconds = duration
-        rec.status = 'delivered'
-        db.session.commit()
-    if delivery_method == 'email' and delivered_to and customer:
-        from routes.recording_proxy import recording_download_url
-        _send_email(delivered_to, NO_SPEECH_TEXT + '\n\nבהקלטה לא נמצא דיבור, ולכן לא בוצע תמלול ולא חויבתם.',
-                    customer, recording_download_url(rec.id) if rec else '', duration or 0, is_premium=True)
-    log.info(f"AlefBot: {call_id} - אין דיבור, נסגר בלי חיוב ({delivery_method})")
+    if not rec:
+        return
+    if duration:
+        rec.duration_seconds = duration
+    rec.status = 'alefbot_pending'          # כדי שהסיום הרגיל של אלף בוט יתפוס אותה (חיוב + שליחה)
+    rec.alefbot_job_id = None
+    db.session.commit()
+    log.info(f"AlefBot: {call_id} - אין דיבור, לא נשלח לאלף בוט; מסתיים כרגיל עם '{NO_SPEECH_TEXT}'")
+    finalize_alefbot_recording(call_id, NO_SPEECH_TEXT)
 
 
 def alefbot_transcribe_wait(rec_url, ref, translate_to_hebrew=True, max_minutes=45):
