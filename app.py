@@ -747,6 +747,10 @@ def _migrate_db():
     # עמודה שכבר קיימת בפורמט אחר, או טבלה שעדיין לא נוצרה) לא יעצור את כל
     # שאר המיגרציות שאחריה. זו הייתה תקלה אמיתית שקרתה בעבר: כל המיגרציה
     # הייתה בלוק try אחד עם commit יחיד, ושורה ראשונה שנכשלה חסמה את כל השאר.
+    statements.append("ALTER TABLE customers ADD COLUMN IF NOT EXISTS activated_at TIMESTAMP")
+    statements.append("CREATE INDEX IF NOT EXISTS ix_customers_activated_at ON customers (activated_at)")
+    from services.customer_activity import statements as _activity_statements
+    statements.extend(_activity_statements())          # לקוח פעיל מול מתקשר - סימון מי שכבר עשה פעולה
     for stmt in statements:
         try:
             with db.engine.connect() as conn:

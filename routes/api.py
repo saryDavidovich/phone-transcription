@@ -72,6 +72,7 @@ def get_customer(phone):
         'promo_free_left': _promo_left(customer),
         # מימש היום את ההקלטה החינמית (גם אם עוד בתמלול) - ה-IVR מדלג על הכרזת המבצע בפתיח עד חצות
         'promo_used_today': _promo_used(customer),
+        'active': bool(customer.activated_at),     # כבר "לקוח" (לא רק מתקשר) - ה-IVR לא צריך לדווח הקשה
         'promo_needs_balance': __import__('services.pricing', fromlist=['x']).promo_settings()['needs_balance'],
         # לשאול לפני ההקלטה אם לממש עכשיו את ההקלטה החינמית (מיועדת לתכנים תורניים)
         'promo_ask': __import__('services.pricing', fromlist=['x']).promo_settings()['ask_first'],
@@ -184,6 +185,19 @@ def voice_messages_heard():
     ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
     if customer and ids:
         VM.mark_heard(customer, ids, data.get('phone', ''))
+    return jsonify({'ok': True})
+
+
+@api_bp.route('/customer/<phone>/active', methods=['POST'])
+def customer_active(phone):
+    """ה-IVR מדווח שהמתקשר הקיש בתפריט (ניסה לעשות משהו, גם אם לא הצליח) - מעכשיו הוא "לקוח"
+    ולא רק "מתקשר" (services/customer_activity.py)."""
+    from services.customer_phones import find_customer_by_phone
+    from services.customer_activity import mark_active
+    c = find_customer_by_phone(phone)
+    if c and not c.activated_at:
+        mark_active(c)
+        db.session.commit()
     return jsonify({'ok': True})
 
 

@@ -28,6 +28,8 @@ class Customer(db.Model):
     billing_unit = db.Column(db.Integer, nullable=True)   # יחידת חיוב בדקות: 5 או 20 (ריק = 20, המחירון הרגיל)
     transcription_tier = db.Column(db.String(10), default='basic')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # עשה פעולה כלשהי (services/customer_activity.py). ריק = רק התקשר - מוצג ב"מתקשרים" ולא ב"לקוחות"
+    activated_at = db.Column(db.DateTime, nullable=True, index=True)
     recordings = db.relationship('Recording', backref='customer', lazy=True)
     transactions = db.relationship('Transaction', backref='customer', lazy=True)
     # מספרי טלפון נוספים שמשויכים לאותו לקוח/חשבון חיוב (למשל בעל ואשה): יתרה אחת,

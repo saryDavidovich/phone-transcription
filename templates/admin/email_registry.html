@@ -1,7 +1,8 @@
 {% extends 'admin/base.html' %}
 {% block title %}כתובות מייל{% endblock %}
-{% block page_title %}✉ כתובות מייל{% endblock %}
+{% block page_title %}✉ כתובות מייל ומתקשרים{% endblock %}
 {% block content %}
+{% with active='emails' %}{% include 'admin/_contacts_tabs.html' %}{% endwith %}
 <style>
 .er-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px }
 .er-kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; text-decoration:none; color:inherit }

@@ -1,0 +1,56 @@
+{% extends 'admin/base.html' %}
+{% block title %}מתקשרים{% endblock %}
+{% block page_title %}✉ כתובות מייל ומתקשרים{% endblock %}
+{% block content %}
+{% with active='callers' %}{% include 'admin/_contacts_tabs.html' %}{% endwith %}
+<div style="font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:12px">
+  מי שהתקשר למערכת ועוד לא עשה שום פעולה (לא הקליט, לא טען, לא השאיר פרטים / הודעה, לא הקיש בתפריט).
+  הם לא מופיעים ב"לקוחות" - ועוברים לשם לבד ברגע שיעשו פעולה כלשהי. סה"כ <b>{{ '{:,}'.format(pg.total) }}</b>.
+</div>
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" data-turbo-action="replace">
+  <input class="form-input" name="q" value="{{ q }}" placeholder="חיפוש לפי טלפון" style="flex:1;min-width:180px" dir="ltr">
+  <select name="sort" class="form-input" style="width:auto" onchange="this.form.requestSubmit()">
+    <option value="" {{ 'selected' if not sort }}>מיון: חיוג אחרון</option>
+    <option value="calls" {{ 'selected' if sort == 'calls' }}>הכי הרבה חיוגים</option>
+    <option value="secs" {{ 'selected' if sort == 'secs' }}>הכי הרבה זמן שיחה</option>
+    <option value="first" {{ 'selected' if sort == 'first' }}>הוותיקים ביותר</option>
+  </select>
+  <button class="btn btn-primary">🔍 חפש</button>
+  <a class="btn btn-ghost" href="{{ url_for('admin.callers_export', q=q or None, sort=sort or None) }}">⬇️ אקסל (הכל)</a>
+</form>
+<form method="post" action="{{ url_for('admin.callers_action') }}" id="callersForm">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  <div class="table-card"><div style="overflow-x:auto"><table class="no-fit">
+    <thead><tr><th style="width:30px"><input type="checkbox" onclick="document.querySelectorAll('.call-check').forEach(c => { c.checked = this.checked; c.dispatchEvent(new Event('change', {bubbles: true})); })"></th>
+      <th>טלפון</th><th>חיוגים</th><th>חיוג ראשון</th><th>חיוג אחרון</th><th>סך זמן שיחה</th><th></th></tr></thead>
+    <tbody>
+    {% for c, n, first, last, secs in pg.items %}<tr>
+      <td><input type="checkbox" class="call-check" name="ids" value="{{ c.id }}"></td>
+      <td dir="ltr" style="text-align:right"><strong>{{ c.phone }}</strong></td>
+      <td>{{ n or 0 }}</td>
+      <td style="font-size:12.5px">{{ (first or c.created_at)|il_time if (first or c.created_at) }}</td>
+      <td style="font-size:12.5px">{{ last|il_time if last else '—' }}</td>
+      <td>{% set s = (secs or 0)|int %}{{ '%d:%02d'|format(s // 60, s % 60) }}</td>
+      <td><a href="{{ url_for('admin.customer_detail', id=c.id) }}" class="btn btn-ghost" style="font-size:12px;padding:3px 10px">כרטיס</a></td>
+    </tr>{% else %}<tr><td colspan="7" style="color:var(--text3)">אין מתקשרים{% if q %} שתואמים לחיפוש{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div></div>
+  <div data-bulkbar=".call-check" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button type="button" class="btn btn-ghost" style="font-size:12px;padding:5px 14px" onclick="exportSel()">⬇️ אקסל לנבחרים</button>
+    <button type="submit" form="callersForm" name="act" value="activate" class="btn btn-primary" style="font-size:12px;padding:5px 14px">➕ העבר ללקוחות</button>
+    <button type="submit" form="callersForm" name="act" value="delete" class="btn btn-danger" style="font-size:12px;padding:5px 14px"
+            onclick="return confirm('למחוק את המתקשרים המסומנים? (אפשר גם להשאיר אותם - הם לא מפריעים)')">🗑️ מחק</button>
+  </div>
+</form>
+{% if pg.pages > 1 %}<div style="display:flex;gap:6px;justify-content:center;margin-top:12px">
+  {% if pg.has_prev %}<a class="btn btn-ghost" href="{{ url_for('admin.callers', q=q or None, sort=sort or None, page=pg.prev_num) }}">→ הקודם</a>{% endif %}
+  <span style="padding:8px;color:var(--text3);font-size:13px">עמוד {{ pg.page }} מתוך {{ pg.pages }}</span>
+  {% if pg.has_next %}<a class="btn btn-ghost" href="{{ url_for('admin.callers', q=q or None, sort=sort or None, page=pg.next_num) }}">הבא ←</a>{% endif %}
+</div>{% endif %}
+<script>
+function exportSel() {
+  var ids = Array.from(document.querySelectorAll('.call-check:checked')).map(function (c) { return 'ids=' + c.value; });
+  if (ids.length) location.href = '{{ url_for('admin.callers_export') }}?' + ids.join('&');
+}
+</script>
+{% endblock %}

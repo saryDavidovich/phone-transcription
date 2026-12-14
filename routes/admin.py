@@ -471,7 +471,7 @@ def dashboard():
 
     # סטטיסטיקות כלליות
     stats = {
-        'total_customers': Customer.query.count(),
+        'total_customers': Customer.query.filter(Customer.activated_at.isnot(None)).count(),
         'active_customers': Customer.query.filter_by(is_blocked=False).count(),
         'blocked_customers': Customer.query.filter_by(is_blocked=True).count(),
         'total_recordings': Recording.query.count(),
@@ -551,6 +551,8 @@ def customers():
     search = request.args.get('q', '')
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', '')
+    from services.customer_activity import activate_pending
+    activate_pending()
 
     # תתי-שאילתות מצטברות (לא N+1) - מספר/סכום טעינות (charge) ומספר הקלטות, לכל לקוח
     load_sq = db.session.query(
@@ -580,6 +582,10 @@ def customers():
         .outerjoin(rec_sq, Customer.id == rec_sq.c.cid) \
         .add_columns(load_count_col, load_total_col, rec_count_col)
 
+    # רק לקוחות שעשו פעולה כלשהי; מי שרק התקשר - בלשונית "מתקשרים" (services/customer_activity.py).
+    # בחיפוש - גם מתקשרים (מסומנים), כדי שחיפוש מספר תמיד ימצא אותו
+    if not search:
+        query = query.filter(Customer.activated_at.isnot(None))
     if search:
         from models import CustomerPhone
         _extra_ids = db.session.query(CustomerPhone.customer_id).filter(
@@ -614,7 +620,7 @@ def customers():
     return render_template('admin/customers.html',
         customers=paginated, customers_list=customers_list, search=search,
         recording_counts=recording_counts, load_counts=load_counts, load_totals=load_totals,
-        current_sort=sort)
+        current_sort=sort, callers_count=Customer.query.filter(Customer.activated_at.is_(None)).count())
 
 @admin_bp.route('/customers/add', methods=['GET', 'POST'])
 @login_required
@@ -643,7 +649,8 @@ def add_customer():
             email=email,
             fax=fax,
             balance=balance,
-            delivery_method=delivery_method
+            delivery_method=delivery_method,
+            activated_at=datetime.utcnow(),      # נוסף ידנית - לקוח
         )
         db.session.add(customer)
         db.session.commit()
@@ -5364,6 +5371,97 @@ def email_registry():
     return render_template('admin/email_registry.html', rows=rows[:500], total=len(rows), counts=counts,
                            all_count=len(all_rows), st=st, q=q, hook=hook, last_sync=last.value if last else '',
                            backfill_at=bf.value if bf else '')
+
+
+def _callers_query(q='', sort=''):
+    """מתקשרים: רשומות שנוצרו רק כי התקשרו, ועוד לא עשו שום פעולה. עם סיכום החיוגים מ-call_logs."""
+    from models import CallLog
+    calls = db.session.query(
+        CallLog.phone.label('phone'), func.count(CallLog.id).label('n'),
+        func.min(CallLog.started_at).label('first'), func.max(CallLog.started_at).label('last'),
+        func.coalesce(func.sum(CallLog.duration_seconds), 0).label('secs')).group_by(CallLog.phone).subquery()
+    query = db.session.query(Customer, calls.c.n, calls.c.first, calls.c.last, calls.c.secs) \
+        .outerjoin(calls, calls.c.phone == Customer.phone) \
+        .filter(Customer.activated_at.is_(None))
+    if q:
+        query = query.filter(Customer.phone.contains(q))
+    order = {'calls': [func.coalesce(calls.c.n, 0).desc()], 'secs': [func.coalesce(calls.c.secs, 0).desc()],
+             'first': [Customer.created_at.asc()]}.get(sort)
+    return query.order_by(*(order or [func.coalesce(calls.c.last, Customer.created_at).desc()]))
+
+
+@admin_bp.route('/callers')
+@login_required
+def callers():
+    """לשונית "מתקשרים" בדף המיילים - מי שהתקשר ולא עשה שום פעולה (לקוחות פוטנציאליים)."""
+    from services.customer_activity import activate_pending
+    activate_pending()
+    q = (request.args.get('q') or '').strip()
+    sort = request.args.get('sort') or ''
+    page = request.args.get('page', 1, type=int)
+    pg = _callers_query(q, sort).paginate(page=page, per_page=100, error_out=False)
+    return render_template('admin/callers.html', pg=pg, q=q, sort=sort)
+
+
+@admin_bp.route('/callers/action', methods=['POST'])
+@login_required
+def callers_action():
+    from services.customer_activity import mark_active
+    ids = [int(x) for x in request.form.getlist('ids') if str(x).isdigit()]
+    act = request.form.get('act')
+    back = request.form.get('next') or url_for('admin.callers')
+    if not back.startswith('/admin/'):
+        back = url_for('admin.callers')
+    rows = Customer.query.filter(Customer.id.in_(ids), Customer.activated_at.is_(None)).all() if ids else []
+    if not rows:
+        flash('לא נבחרו מתקשרים')
+        return redirect(back)
+    if act == 'activate':
+        for c in rows:
+            mark_active(c)
+        db.session.commit()
+        flash(f'✔ {len(rows)} מתקשרים הועברו ללקוחות')
+    elif act == 'delete':
+        from services.customer_delete import delete_customer
+        for cid in [c.id for c in rows]:
+            delete_customer(Customer.query.get(cid))
+        db.session.commit()
+        flash(f'✔ {len(rows)} מתקשרים נמחקו (גם היסטוריית החיוגים שלהם נשארת בדוח השיחות)')
+    else:
+        flash('פעולה לא מוכרת')
+    return redirect(back)
+
+
+@admin_bp.route('/callers/export')
+@login_required
+def callers_export():
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from zoneinfo import ZoneInfo
+    il, utc = ZoneInfo('Asia/Jerusalem'), ZoneInfo('UTC')
+    q = (request.args.get('q') or '').strip()
+    ids = [int(x) for x in request.args.getlist('ids') if str(x).isdigit()]
+    query = _callers_query(q, request.args.get('sort') or '')
+    if ids:
+        query = query.filter(Customer.id.in_(ids))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'מתקשרים'
+    ws.sheet_view.rightToLeft = True
+    ws.append(['טלפון', 'חיוגים', 'חיוג ראשון', 'חיוג אחרון', 'סך זמן שיחה (דקות)', 'נוצר'])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    f = lambda d: d.replace(tzinfo=utc).astimezone(il).strftime('%d/%m/%Y %H:%M') if d else ''
+    for c, n, first, last, secs in query.limit(50000):
+        ws.append([c.phone, n or 0, f(first), f(last), round((secs or 0) / 60, 1), f(c.created_at)])
+    for col, w in zip('ABCDEF', (14, 8, 18, 18, 18, 18)):
+        ws.column_dimensions[col].width = w
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return send_file(out, as_attachment=True, download_name='callers.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 @admin_bp.route('/emails/sync', methods=['POST'])

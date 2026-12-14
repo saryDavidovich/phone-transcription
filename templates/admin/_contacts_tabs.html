@@ -1,0 +1,10 @@
+{# לשוניות בדף המיילים: כתובות מייל / מתקשרים #}
+<div class="ct-tabs">
+  <a href="{{ url_for('admin.email_registry') }}" class="{{ 'on' if active == 'emails' }}">✉ כתובות מייל</a>
+  <a href="{{ url_for('admin.callers') }}" class="{{ 'on' if active == 'callers' }}">📞 מתקשרים</a>
+</div>
+<style>
+.ct-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:14px }
+.ct-tabs a { padding:9px 16px; font-size:14px; font-weight:600; color:var(--text2); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px }
+.ct-tabs a.on { color:var(--accent); border-bottom-color:var(--accent) }
+</style>

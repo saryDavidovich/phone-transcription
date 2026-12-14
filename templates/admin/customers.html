@@ -17,6 +17,7 @@
     <button class="btn btn-primary" type="submit">🔍 חפש</button>
   </form>
 </div>
+{% if callers_count and not search %}<div style="font-size:12.5px;color:var(--text3);margin:-4px 0 10px">מוצגים רק לקוחות שעשו פעולה כלשהי. עוד <a href="{{ url_for('admin.callers') }}">{{ '{:,}'.format(callers_count) }} מתקשרים</a> שרק התקשרו - בלשונית "מתקשרים".</div>{% endif %}
 <script>
 // חיפוש תוך כדי הקלדה: אחרי הפסקה קצרה בהקלדה הרשימה מתעדכנת (רענון פנימי, השדה נשאר
 // פעיל עם הסמן - data-turbo-permanent). Enter / "חפש" עובדים כרגיל.
@@ -90,7 +91,7 @@
         <td style="text-align:center" onclick="event.stopPropagation()">
           <input type="checkbox" name="customer_ids" value="{{ c.id }}" class="row-check">
         </td>
-        <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer"><strong>{{ c.phone }}</strong></td>
+        <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer"><strong>{{ c.phone }}</strong>{% if not c.activated_at %} <span class="badge" style="font-size:10px;background:var(--surface2);color:var(--text3)" title="רק התקשר - עוד לא עשה שום פעולה">מתקשר</span>{% endif %}</td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer">{{ c.name or '—' }}</td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer;color:var(--text2)">{{ c.email or '—' }}</td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer;color:var(--text2)">{{ c.fax or '—' }}</td>
