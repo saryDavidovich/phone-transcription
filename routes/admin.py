@@ -1257,8 +1257,46 @@ def customer_yemot_recording(id):
     def num(f):
         m = re.match(r'(\d+)', f['name'])
         return int(m.group(1)) if m else -1
-    files = sorted([f for f in files if re.search(r'\.(wav|mp3)$', f['name'], re.I)], key=num, reverse=True)[:60]
-    return render_template('admin/yemot_recording.html', customer=customer, files=files, err=err, folder=folder)
+    files = sorted([f for f in files if re.search(r'\.(wav|mp3)$', f['name'], re.I)], key=num, reverse=True)
+    total = len(files)
+    q = (request.args.get('q') or '').strip()
+    show_all = request.args.get('all') == '1'
+    if q:
+        files = [f for f in files if _yemot_file_match(f, q)]
+    elif not show_all:
+        files = files[:60]
+    return render_template('admin/yemot_recording.html', customer=customer, files=files, err=err, folder=folder,
+                           q=q, show_all=show_all, total=total)
+
+
+def _yemot_file_date(s):
+    from datetime import datetime as _dt
+    s = str(s or '').strip()
+    if s.isdigit() and len(s) >= 9:
+        try:
+            return _dt.fromtimestamp(int(s))
+        except Exception:
+            return None
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%d/%m/%Y %H:%M:%S', '%d/%m/%Y %H:%M', '%Y-%m-%d', '%d/%m/%Y'):
+        try:
+            return _dt.strptime(s[:len(_dt.now().strftime(fmt))], fmt)
+        except Exception:
+            pass
+    return None
+
+
+def _yemot_file_match(f, q):
+    """חיפוש קובץ בתיקיית ההקלטות: לפי שם (1948) או לפי תאריך (08/12, 8.12.2026)."""
+    if q.lower() in f['name'].lower() or q in str(f.get('date') or ''):
+        return True
+    m = re.fullmatch(r'(\d{1,2})[./\-](\d{1,2})(?:[./\-](\d{2,4}))?', q)
+    if not m:
+        return False
+    d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    dt = _yemot_file_date(f.get('date'))
+    if dt is None:
+        return False
+    return dt.day == d and dt.month == mo and (not y or dt.year % 100 == int(y) % 100)
 
 
 @admin_bp.route('/yemot-file/<name>')

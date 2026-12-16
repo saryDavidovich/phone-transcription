@@ -8,8 +8,15 @@
   החיוב כרגיל לפי האורך. <a href="{{ url_for('admin.customer_detail', id=customer.id) }}">חזרה לכרטיס</a>
 </div>
 {% if err %}<div class="card" style="color:#dc2626">⚠ {{ err }}</div>{% endif %}
+<form method="get" class="card" style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <b>🔍 חיפוש הקלטה ישנה:</b>
+  <input name="q" value="{{ q }}" placeholder="מספר קובץ (1948) או תאריך (08/12)" style="min-width:240px" dir="ltr">
+  <button class="btn btn-primary">חפש</button>
+  {% if q or show_all %}<a class="btn btn-ghost" href="{{ url_for('admin.customer_yemot_recording', id=customer.id) }}">ניקוי</a>{% endif %}
+  {% if not show_all and not q %}<a class="btn btn-ghost" href="{{ url_for('admin.customer_yemot_recording', id=customer.id, all=1) }}">הצג את כל {{ total }} הקבצים</a>{% endif %}
+</form>
 <div class="table-card">
-  <div class="table-header"><span class="table-title">ivr2:{{ folder }} - 60 הקבצים האחרונים</span></div>
+  <div class="table-header"><span class="table-title">ivr2:{{ folder }} - {% if q %}{{ files|length }} תוצאות ל"{{ q }}"{% elif show_all %}כל {{ total }} הקבצים{% else %}60 הקבצים האחרונים (מתוך {{ total }}){% endif %}</span></div>
   <table class="no-fit"><thead><tr><th>קובץ</th><th>תאריך</th><th>גודל</th><th></th></tr></thead><tbody>
   {% for f in files %}<tr>
     <td dir="ltr" style="text-align:right">{{ f.name }}</td><td dir="ltr" style="text-align:right">{{ f.date }}</td>
