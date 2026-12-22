@@ -35,8 +35,9 @@ def goto(folder):
 
 @ivr_bp.route('/incoming', methods=['GET', 'POST'])
 def incoming():
-    log.info(f"GET params: {dict(request.args)}")
-    log.info(f"POST params: {dict(request.form)}")
+    from services.security import mask_params
+    log.info(f"GET params: {mask_params(request.args)}")
+    log.info(f"POST params: {mask_params(request.form)}")
     phone = get_param('ApiPhone')
     call_id = get_param('ApiCallId', str(uuid.uuid4()))
     ext = get_param('ApiExtension', '')

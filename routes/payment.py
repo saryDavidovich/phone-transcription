@@ -387,7 +387,8 @@ def nedarim_callback():
     from routes.admin import get_setting
     import requests as req
 
-    log.info(f"Nedarim callback: args={dict(request.args)}")
+    from services.security import mask_params
+    log.info(f"Nedarim callback: args={mask_params(request.args)}")
 
     # אימות טוקן סודי
     expected_secret = get_setting('payment_callback_secret', '')

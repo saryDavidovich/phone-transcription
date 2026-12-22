@@ -428,3 +428,16 @@ def init_security(app):
             resp.headers['X-Frame-Options'] = 'DENY'
             resp.headers.setdefault('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)')
         return resp
+
+
+_SENSITIVE_KEYS = ('secret', 'token', 'password', 'passwd', 'pass', 'key', 'apikey', 'api_key', 'auth', 'signature', 'sig')
+
+
+def mask_params(params):
+    """עותק של פרמטרים לכתיבה בלוג - בלי ערכים סודיים (secret / token / password / key וכו').
+    הערך מוחלף ב-*** כך שרואים שהפרמטר הגיע, בלי לחשוף אותו."""
+    out = {}
+    for k, v in dict(params or {}).items():
+        lk = str(k).lower()
+        out[k] = '***' if any(s == lk or lk.endswith(s) or lk.startswith(s) for s in _SENSITIVE_KEYS) else v
+    return out
