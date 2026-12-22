@@ -228,16 +228,17 @@
           💳 הדף הזה הושהה כי ליתרת הלקוח אין מספיק. הודעה נשלחה ללקוח, והמסמך יישלח אליו אוטומטית מיד אחרי שיטען יתרה. אפשר גם ללחוץ "שלח ללא חיוב".
         </div>
         {% endif %}
-        <div id="previewWrap"></div>
-        <div class="ds-charcount">מספר תווים (כולל רווחים): <strong id="charCountValue">0</strong></div>
+        <div class="ds-charcount">מספר תווים (כולל רווחים): <strong id="charCountValue">{{ content_chars }}</strong></div>
         <div class="ds-sendrow">
-          <input type="email" id="toEmail" placeholder="כתובת מייל ליעד">
+          <input type="email" id="toEmail" placeholder="כתובת מייל ליעד" value="{{ page.customer.email or '' }}">
           <button class="btn btn-primary" onclick="sendResult()">📤 שלח</button>
           <button class="btn btn-ghost" onclick="sendResult(true)" title="שליחה ללקוח בלי לחייב את היתרה שלו">🎁 שלח ללא חיוב</button>
           <button class="btn btn-ghost" onclick="saveEdits()">💾 שמור תיקונים</button>
           <button class="btn btn-danger" onclick="redo()">🔄 הקלט מחדש</button>
         </div>
         <div id="sendMsg" style="margin-top:8px;font-size:13px"></div>
+        <div id="txToggleRow" style="margin-top:12px"><button type="button" class="btn btn-primary btn-sm" id="txShow" onclick="toggleText()">👁 הצגת הטקסט</button></div>
+        <div id="previewWrap" style="display:none;margin-top:10px"></div>
       {% else %}
         <div class="ds-state">לחצו "התחל הקלטה" והקריאו את הטקסט מהתמונה</div>
       {% endif %}
@@ -257,7 +258,8 @@ let mediaStream = null, segRecorder = null, segChunks = [], segStartMeta = null;
 let segments = []; // {blob, bold, underline, heading, new_paragraph} (אודיו) או {literal, bold, underline, heading, new_paragraph, no_space_before, no_space_after} (סימן פיסוק)
 let recording = false, recordStartTime = 0, timerInterval = null;
 let state = { bold: false, underline: false, heading: false, mode: '' };
-let currentContent = {{ page.content | tojson if page.content else 'null' }};
+// הטקסט לא נמצא ב-HTML של הדף (נטפרי): נטען רק בלחיצה על "הצגת הטקסט" - ראה loadContent
+let currentContent = null, contentLoaded = false;
 
 // סימני פיסוק שמוכנסים ישירות בלחיצה, בלי להקליט/לתמלל אותם - סימני פיסוק
 // בסיסיים (נקודה, פסיק) כבר מזוהים ע"י מנוע התמלול עצמו מתוך הדיבור.
@@ -708,7 +710,7 @@ async function pollStatus() {
     document.getElementById('engineSelect').disabled = false;
     return;
   }
-  const hasContent = Array.isArray(data.content) && data.content.length > 0;
+  const hasContent = !!data.has_content;
   // כל מצב שבו עוד אין תוצאה (מעבד / עוד לא נרשם / תוכן עדיין ריק) - ממשיכים לחכות, עד 15 דקות
   const waiting = data.status === 'processing' || (!hasContent && pollEmpty < 20);
   if (waiting && Date.now() - pollStarted < 15 * 60 * 1000) {
@@ -725,8 +727,8 @@ async function pollStatus() {
     resetRecordButton();
     return;
   }
-  currentContent = data.content;
-  renderReview();
+  currentContent = null; contentLoaded = false;
+  renderReview(data.chars || 0);
   document.getElementById('statusBadge').textContent = data.status;
   document.getElementById('engineBadge').textContent = data.engine ? ('מנוע: ' + (data.engine === 'gemini' ? 'ג׳מיני' : 'OpenAI')) : '';
 }
@@ -740,11 +742,10 @@ function resetRecordButton() {
   document.getElementById('engineSelect').disabled = false;
 }
 
-function renderReview() {
+function renderReview(chars) {
   const area = document.getElementById('resultArea');
   area.innerHTML = `
-    <div id="previewWrap"></div>
-    <div class="ds-charcount">מספר תווים (כולל רווחים): <strong id="charCountValue">0</strong></div>
+    <div class="ds-charcount">מספר תווים (כולל רווחים): <strong id="charCountValue">${chars || 0}</strong></div>
     <div class="ds-sendrow">
       <input type="email" id="toEmail" placeholder="כתובת מייל ליעד">
       <button class="btn btn-primary" onclick="sendResult()">📤 שלח</button>
@@ -753,9 +754,38 @@ function renderReview() {
       <button class="btn btn-danger" onclick="redo()">🔄 הקלט מחדש</button>
     </div>
     <div id="sendMsg" style="margin-top:8px;font-size:13px"></div>
+    <div id="txToggleRow" style="margin-top:12px"><button type="button" class="btn btn-primary btn-sm" id="txShow" onclick="toggleText()">👁 הצגת הטקסט</button></div>
+    <div id="previewWrap" style="display:none;margin-top:10px"></div>
   `;
   document.getElementById('toEmail').value = {{ (page.customer.email or '')|tojson }};
-  renderPreview();
+}
+
+// הצגה / הסתרה של הטקסט. נטען מהשרת רק בלחיצה הראשונה (נטפרי עלולים לחסום את התוכן -
+// כך הכפתורים של שליחה / שמירה / הקלטה מחדש תמיד נשארים זמינים).
+async function toggleText() {
+  const btn = document.getElementById('txShow'), wrap = document.getElementById('previewWrap');
+  if (!btn || !wrap) return;
+  if (contentLoaded) {
+    const open = wrap.style.display !== 'none';
+    wrap.style.display = open ? 'none' : '';
+    btn.textContent = open ? '👁 הצגת הטקסט' : '🙈 הסתרה';
+    return;
+  }
+  btn.disabled = true; btn.textContent = '⏳ טוען...';
+  try {
+    const res = await fetch(`/admin/dictate/${PAGE_ID}/content?_=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    currentContent = d.content || [];
+    contentLoaded = true;
+    wrap.style.display = '';
+    renderPreview();
+    btn.textContent = '🙈 הסתרה';
+  } catch (e) {
+    wrap.style.display = ''; wrap.className = '';
+    wrap.innerHTML = '<p style="color:var(--text3)">לא הצלחנו להציג את הטקסט כאן (ייתכן שהסינון חוסם את התוכן). אפשר עדיין לשלוח ללקוח בכפתורים למעלה.</p>';
+    btn.textContent = '👁 הצגת הטקסט';
+  } finally { btn.disabled = false; }
 }
 
 // טקסט בסוגריים עגולים תואמים - מעט קטן יותר; "(" או ")" בלי בן-זוג (למשל
@@ -826,6 +856,7 @@ function escapeHtml(s) {
 }
 
 function collectEditedContent() {
+  if (!contentLoaded || !currentContent) return null;   // הטקסט לא נפתח - אין תיקונים לשמור
   document.querySelectorAll('.ds-run').forEach(el => {
     const pi = +el.dataset.pi, ri = +el.dataset.ri;
     if (currentContent[pi] && currentContent[pi].runs[ri]) {
@@ -837,6 +868,11 @@ function collectEditedContent() {
 
 async function saveEdits() {
   const content = collectEditedContent();
+  if (content === null) {
+    const m = document.getElementById('sendMsg');
+    if (m && !arguments[0]) { m.textContent = 'אין תיקונים לשמור (הטקסט לא נפתח)'; m.style.color = 'var(--text2)'; }
+    return;
+  }
   const res = await fetch(`/admin/dictate/${PAGE_ID}/content`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content })
@@ -848,7 +884,7 @@ async function saveEdits() {
 
 async function sendResult(free) {
   if (free === true && !confirm('לשלוח את המסמך ללקוח בלי לחייב אותו כלל?')) return;
-  await saveEdits();
+  await saveEdits(true);
   const toEmail = document.getElementById('toEmail').value.trim();
   const fd = new FormData();
   if (toEmail) fd.append('to_email', toEmail);
@@ -905,9 +941,6 @@ async function redo() {
   location.reload();
 }
 
-if (currentContent) {
-  setTimeout(() => { if (document.getElementById('previewWrap')) renderPreview(); }, 0);
-}
 </script>
 
 {% endblock %}

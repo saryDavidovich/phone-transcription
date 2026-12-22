@@ -1709,6 +1709,7 @@ def studio(page_id):
         pv_url=url_for('dictate.studio_preview_part', page_id=page.id),
         start_page=start_page,
         paused_chars=_manuscript_char_count(page.content) if page.status == 'paused' else 0,
+        content_chars=_manuscript_char_count(page.content),
         paused_tail=_content_tail(page.content) if page.status == 'paused' else '',
     )
 
@@ -1841,9 +1842,12 @@ def process(page_id):
 def status(page_id):
     from models import ManuscriptPage
     page = ManuscriptPage.query.get_or_404(page_id)
+    # בלי התוכן עצמו (נטפרי עלולים לחסום תשובה שמכילה את הטקסט, ואז הבדיקה נתקעת);
+    # הטקסט נטען רק בלחיצה על "הצגת הטקסט" (GET /content)
     resp = jsonify({
         'status': page.status,
-        'content': page.content,
+        'has_content': bool(page.content),
+        'chars': _manuscript_char_count(page.content),
         'error_message': page.error_message,
         'engine': page.engine,
     })
@@ -1851,12 +1855,17 @@ def status(page_id):
     return resp
 
 
-@dictate_bp.route('/<int:page_id>/content', methods=['POST'])
+@dictate_bp.route('/<int:page_id>/content', methods=['GET', 'POST'])
 @login_required
 def save_content(page_id):
-    """שמירת תיקונים ידניים קטנים שהנציג עשה בתצוגה המקדימה לפני השליחה."""
+    """GET - הטקסט של ההקראה (נטען רק בלחיצה על "הצגת הטקסט", לא חלק מה-HTML של הדף - נטפרי).
+    POST - שמירת תיקונים ידניים קטנים שהנציג עשה בתצוגה המקדימה לפני השליחה."""
     from models import ManuscriptPage
     page = ManuscriptPage.query.get_or_404(page_id)
+    if request.method == 'GET':
+        resp = jsonify({'content': page.content or []})
+        resp.headers['Cache-Control'] = 'no-store, max-age=0'
+        return resp
     data = request.get_json(silent=True) or {}
     content = data.get('content')
     if content is None:

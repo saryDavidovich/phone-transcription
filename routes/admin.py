@@ -3903,6 +3903,17 @@ def ocr_detail(ocr_id):
     return render_template('admin/ocr_detail.html', ocr=ocr)
 
 
+@admin_bp.route('/ocr/<int:ocr_id>/text')
+@login_required
+def ocr_text(ocr_id):
+    """הטקסט שזוהה - נטען רק בלחיצה בדף התוצאה (לא חלק מה-HTML של הדף - נטפרי)."""
+    from models import OcrResult
+    ocr = OcrResult.query.get_or_404(ocr_id)
+    resp = jsonify({'text': ocr.ocr_text or ''})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 @admin_bp.route('/ocr/bulk-send', methods=['POST'])
 @login_required
 def ocr_bulk_send():

@@ -59,19 +59,47 @@
 </form>
 {% endif %}
 
-<div class="table-card">
-  <div class="table-header">
-    <span class="table-title">📝 טקסט התוצאה</span>
-    <button onclick="copyText()" class="btn btn-ghost" style="font-size:12px;padding:5px 12px">📋 העתק</button>
+{# הטקסט לא נמצא ב-HTML של הדף: אם נטפרי חוסמים את התוכן, הדף עדיין נטען
+   (שליחה חוזרת וכו'). הטקסט נטען רק בלחיצה - כמו בכרטיס ההקלטה. #}
+<div class="card" id="txCard">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div style="font-size:14px;font-weight:600">📝 טקסט התוצאה</div>
+    {% if ocr.ocr_text %}
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-ghost btn-sm" type="button" id="txCopy">📋 העתק</button>
+      <button class="btn btn-primary btn-sm" type="button" id="txShow">👁 הצגת הטקסט</button>
+    </div>
+    {% else %}<span style="color:var(--text2);font-size:13px">אין טקסט</span>{% endif %}
   </div>
-  <div id="ocrText" style="padding:20px;white-space:pre-wrap;font-family:inherit;line-height:1.8;direction:rtl;max-height:600px;overflow-y:auto">{{ ocr.ocr_text or 'אין טקסט' }}</div>
+  <div id="txBody" style="display:none;margin-top:12px;background:var(--surface2);border:1px solid var(--border);padding:20px;border-radius:8px;white-space:pre-wrap;line-height:1.8;direction:rtl;max-height:600px;overflow-y:auto"></div>
 </div>
-
 <script>
-function copyText() {
-  navigator.clipboard.writeText(document.getElementById('ocrText').innerText);
-  alert('הטקסט הועתק');
-}
+(function () {
+  var btn = document.getElementById('txShow'), copy = document.getElementById('txCopy'), body = document.getElementById('txBody');
+  if (!btn) return;
+  var text = null;
+  function load() {
+    if (text !== null) return Promise.resolve(text);
+    return fetch('{{ url_for('admin.ocr_text', ocr_id=ocr.id) }}', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { text = d.text || ''; body.textContent = text || 'אין טקסט'; return text; });
+  }
+  function fail() {
+    body.style.display = ''; body.textContent = 'לא הצלחנו להציג את הטקסט כאן (ייתכן שהסינון חוסם את התוכן). אפשר לשלוח אותו ללקוח בכפתור "שלח" למעלה.';
+  }
+  btn.onclick = function () {
+    if (text !== null) { var open = body.style.display !== 'none'; body.style.display = open ? 'none' : ''; btn.textContent = open ? '👁 הצגת הטקסט' : '🙈 הסתרה'; return; }
+    btn.disabled = true; btn.textContent = '⏳ טוען...';
+    load().then(function () { body.style.display = ''; btn.textContent = '🙈 הסתרה'; })
+      .catch(function () { fail(); btn.textContent = '👁 הצגת הטקסט'; })
+      .finally(function () { btn.disabled = false; });
+  };
+  copy.onclick = function () {
+    load().then(function (t) { return navigator.clipboard.writeText(t); })
+      .then(function () { copy.textContent = '✔ הועתק'; setTimeout(function () { copy.textContent = '📋 העתק'; }, 1500); })
+      .catch(function () { fail(); });
+  };
+})();
 </script>
 
 {% endblock %}
