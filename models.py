@@ -354,6 +354,28 @@ class FeatureNote(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class MarketingDay(db.Model):
+    """עיגול השיווק היומי (ממשק הניהול): מה עשיתי היום לשיווק, רעיונות איך להביא עוד אנשים,
+    וכמה זמן הקדשתי לזה (היעד: 10 דקות ביום). שורה אחת לכל יום (לפי שעון ישראל)."""
+    __tablename__ = 'marketing_days'
+    id = db.Column(db.Integer, primary_key=True)
+    day = db.Column(db.Date, unique=True, nullable=False, index=True)
+    done_text = db.Column(db.Text, default='')
+    ideas_text = db.Column(db.Text, default='')
+    seconds = db.Column(db.Integer, default=0)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class MarketingTask(db.Model):
+    """משימה לשיווק ("מה צריך לעשות בשביל זה") - נשארת פתוחה מיום ליום עד שמסמנים שבוצעה."""
+    __tablename__ = 'marketing_tasks'
+    id = db.Column(db.Integer, primary_key=True)
+    text = db.Column(db.Text, nullable=False)
+    done = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    done_at = db.Column(db.DateTime)
+
+
 class ManagerMessage(db.Model):
     __tablename__ = 'manager_messages'
     id = db.Column(db.Integer, primary_key=True)

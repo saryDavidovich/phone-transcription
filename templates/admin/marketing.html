@@ -1,0 +1,42 @@
+{% extends 'admin/base.html' %}
+{% block title %}שיווק העסק{% endblock %}
+{% block page_title %}📣 שיווק העסק - היסטוריה וסיכום{% endblock %}
+{% block content %}
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px">
+  <div class="card"><div style="font-size:12px;color:var(--text2)">רצף ימים עם 10 דקות</div><div style="font-size:26px;font-weight:700">{{ stats.streak }}</div></div>
+  <div class="card"><div style="font-size:12px;color:var(--text2)">ימים שעמדו ביעד (30 יום)</div><div style="font-size:26px;font-weight:700">{{ stats.days_met_30 }} / 30</div></div>
+  <div class="card"><div style="font-size:12px;color:var(--text2)">דקות שיווק (30 יום)</div><div style="font-size:26px;font-weight:700">{{ stats.minutes_30 }}</div></div>
+  <div class="card"><div style="font-size:12px;color:var(--text2)">משימות: בוצעו / פתוחות</div><div style="font-size:26px;font-weight:700">{{ stats.tasks_done }} / {{ stats.tasks_open }}</div></div>
+</div>
+
+{% if open_tasks %}
+<div class="card" style="margin-bottom:16px">
+  <div style="font-weight:600;margin-bottom:8px">📋 משימות פתוחות</div>
+  <ul style="margin:0;padding-right:18px;line-height:1.9">
+    {% for t in open_tasks %}<li>{{ t.text }}</li>{% endfor %}
+  </ul>
+  <div style="font-size:12px;color:var(--text2);margin-top:6px">מסמנים "בוצע" בעיגול הצף 📣</div>
+</div>
+{% endif %}
+
+<div class="table-card">
+  <div class="table-header"><span class="table-title">לפי ימים</span></div>
+  <table>
+    <thead><tr><th>תאריך</th><th>זמן</th><th>מה עשיתי</th><th>רעיונות</th><th>משימות שבוצעו</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td style="white-space:nowrap">{{ r.day.strftime('%d/%m/%Y') }}</td>
+        <td style="white-space:nowrap">{% if r.goal_met %}<span style="color:var(--green)">✓ {{ r.minutes }} דק׳</span>{% else %}{{ r.minutes }} דק׳{% endif %}</td>
+        <td style="white-space:pre-wrap">{{ r.done_text or '—' }}</td>
+        <td style="white-space:pre-wrap">{{ r.ideas_text or '—' }}</td>
+        <td>{% for t in r.tasks %}✔ {{ t.text }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" style="text-align:center;color:var(--text2);padding:24px">עוד אין רישומים. לוחצים על העיגול 📣 בפינת המסך ומתחילים.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

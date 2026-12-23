@@ -1180,6 +1180,7 @@ document.querySelectorAll('.pl-copy').forEach(function (b) {
     {% block content %}{% endblock %}
   </div>
 </main>
+{% if current_user.is_authenticated %}{% include 'admin/_marketing_widget.html' %}{% endif %}
 
 <script>
 function toggleTheme() {

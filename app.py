@@ -79,6 +79,7 @@ def create_app():
     from routes.institution_students import institution_students_bp
     from routes.recording_proxy import download_bp
     from routes.dictate import dictate_bp
+    from routes.marketing import marketing_bp
     from routes.student_link import student_link_bp
     from routes.features import features_api
 
@@ -129,6 +130,7 @@ def create_app():
         return {'P': '/institution', 'portal_base': 'institution/base.html', 'is_cust': False}
     app.register_blueprint(download_bp)
     app.register_blueprint(dictate_bp, url_prefix='/admin/dictate')
+    app.register_blueprint(marketing_bp, url_prefix='/admin/marketing')
 
     # מונע מהדפדפן/סינון (נטפרי) להמשיך להשתמש בגרסה ישנה של קבצי JS/CSS אחרי עדכון:
     # כל קישור לקובץ static מקבל ?v=<זמן עדכון הקובץ>, כך שקובץ שהתעדכן נטען מחדש אוטומטית.

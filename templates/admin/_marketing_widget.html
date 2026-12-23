@@ -1,0 +1,191 @@
+{# עיגול השיווק היומי - מופיע בכל דפי הניהול (routes/marketing.py).
+   data-turbo-permanent: נשאר פתוח והטיימר ממשיך גם במעבר בין דפים. #}
+<div id="mktWidget" data-turbo-permanent>
+<style>
+#mktBtn{position:fixed;left:18px;bottom:84px;width:58px;height:58px;border-radius:50%;border:none;padding:0;cursor:pointer;z-index:950;
+  background:var(--surface);box-shadow:0 4px 16px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+#mktBtn svg{position:absolute;inset:0;transform:rotate(-90deg)}
+#mktBtn .lbl{position:relative;font-size:12px;font-weight:700;color:var(--text);line-height:1.05;text-align:center}
+#mktBtn .lbl small{display:block;font-size:9px;font-weight:500;color:var(--text2)}
+#mktBtn.idle{animation:mktPulse 1.8s ease-in-out infinite}
+@keyframes mktPulse{0%,100%{box-shadow:0 4px 16px rgba(0,0,0,.35),0 0 0 0 rgba(245,158,11,.55)}50%{box-shadow:0 4px 16px rgba(0,0,0,.35),0 0 0 9px rgba(245,158,11,0)}}
+#mktPanel{position:fixed;left:18px;bottom:152px;width:min(390px,calc(100vw - 36px));max-height:min(72vh,640px);overflow-y:auto;z-index:951;
+  background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.45);padding:14px 16px;display:none;direction:rtl}
+#mktPanel.open{display:block}
+#mktPanel h4{margin:0;font-size:15px}
+#mktPanel .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#mktPanel .hd .x{margin-right:auto;background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;line-height:1}
+#mktPanel .tm{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+#mktPanel label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+#mktPanel textarea{width:100%;min-height:70px;resize:vertical;box-sizing:border-box;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;font-size:13px;line-height:1.6}
+#mktPanel .add{display:flex;gap:6px}
+#mktPanel .add input{flex:1;min-width:0;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 8px;font:inherit;font-size:13px}
+#mktPanel ul{list-style:none;margin:8px 0 0;padding:0}
+#mktPanel li{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px}
+#mktPanel li:last-child{border-bottom:none}
+#mktPanel li input{margin-top:3px;flex:none;width:16px;height:16px;cursor:pointer}
+#mktPanel li .t{flex:1;word-break:break-word}
+#mktPanel li.done .t{text-decoration:line-through;color:var(--text3)}
+#mktPanel li .d{font-size:11px;color:var(--text3);flex:none}
+#mktPanel li .del{background:none;border:none;color:var(--text3);cursor:pointer;font-size:15px;flex:none;padding:0 2px}
+#mktPanel .ft{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:var(--text2)}
+#mktPanel .ft a{color:var(--accent)}
+#mktPanel .goal{margin-top:8px;padding:6px 10px;border-radius:8px;background:rgba(34,197,94,.12);color:var(--green);font-size:13px;display:none}
+@media (max-width:700px){ #mktBtn{bottom:76px;left:12px;width:52px;height:52px}#mktPanel{left:12px;bottom:136px}}
+</style>
+
+<button type="button" id="mktBtn" title="שיווק העסק - 10 דקות ביום" aria-label="שיווק העסק">
+  <svg viewBox="0 0 58 58" width="100%" height="100%">
+    <circle cx="29" cy="29" r="25" fill="none" stroke="var(--border)" stroke-width="5"/>
+    <circle id="mktRing" cx="29" cy="29" r="25" fill="none" stroke="var(--amber)" stroke-width="5" stroke-linecap="round"
+            stroke-dasharray="157.08" stroke-dashoffset="157.08"/>
+  </svg>
+  <span class="lbl"><span id="mktLbl">📣</span><small id="mktSub">שיווק</small></span>
+</button>
+
+<div id="mktPanel" role="dialog" aria-label="שיווק העסק">
+  <div class="hd">
+    <h4>📣 שיווק העסק - <span id="mktDay"></span></h4>
+    <span class="tm" id="mktTime" dir="ltr">0:00 / 10:00</span>
+    <button type="button" class="x" id="mktClose" aria-label="סגירה">×</button>
+  </div>
+  <div class="goal" id="mktGoal">✓ הקדשת היום 10 דקות לשיווק. כל הכבוד!</div>
+
+  <label for="mktDone">✅ מה קידמתי היום לשיווק העסק? מה בדיוק עשיתי?</label>
+  <textarea id="mktDone" placeholder="למשל: שלחתי מודעה לקבוצה..., דיברתי עם..., עדכנתי את..."></textarea>
+
+  <label for="mktIdeas">💡 איך להביא עוד אנשים? רעיונות</label>
+  <textarea id="mktIdeas" placeholder="רעיונות, כיוונים, למי לפנות..."></textarea>
+
+  <label for="mktNew">📋 מה צריך לעשות בשביל זה (סמן מה בוצע)</label>
+  <div class="add">
+    <input id="mktNew" placeholder="משימה חדשה ואז Enter">
+    <button type="button" class="btn btn-primary btn-sm" id="mktAdd">הוסף</button>
+  </div>
+  <ul id="mktTasks"></ul>
+
+  <div class="ft">
+    <span id="mktSaved">נשמר אוטומטית</span>
+    <a href="/admin/marketing/">📜 היסטוריה וסיכום</a>
+  </div>
+</div>
+
+<script>
+(function () {
+  if (window.__mktInit) return; window.__mktInit = true;
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $('mktBtn'), panel = $('mktPanel'), ring = $('mktRing');
+  var C = 157.08, goal = 600, seconds = 0, pending = 0, lastAct = Date.now(), loaded = false, saveT = null, tickN = 0;
+  var IDLE_MS = 3 * 60 * 1000;   // בלי שום פעולה 3 דקות - הטיימר עוצר
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function fmt(s) { s = Math.max(0, s | 0); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  function paint() {
+    var p = Math.min(1, seconds / goal), met = seconds >= goal;
+    ring.setAttribute('stroke-dashoffset', (C * (1 - p)).toFixed(2));
+    ring.setAttribute('stroke', met ? 'var(--green)' : 'var(--amber)');
+    $('mktLbl').textContent = met ? '✓' : (seconds < 60 ? '📣' : Math.floor(seconds / 60) + '′');
+    $('mktSub').textContent = met ? 'היום' : (seconds < 60 ? 'שיווק' : 'מתוך 10');
+    btn.classList.toggle('idle', seconds === 0);
+    btn.title = 'שיווק העסק היום: ' + Math.floor(seconds / 60) + ' מתוך 10 דקות';
+    var idle = Date.now() - lastAct > IDLE_MS;
+    $('mktTime').textContent = (idle && panel.classList.contains('open') ? '⏸ ' : '⏱ ') + fmt(seconds) + ' / ' + fmt(goal);
+    $('mktGoal').style.display = met ? 'block' : 'none';
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function renderTasks(ts) {
+    $('mktTasks').innerHTML = (ts || []).map(function (t) {
+      return '<li class="' + (t.done ? 'done' : '') + '" data-id="' + t.id + '">' +
+        '<input type="checkbox"' + (t.done ? ' checked' : '') + ' aria-label="בוצע">' +
+        '<span class="t">' + esc(t.text) + '</span>' +
+        (t.done && t.done_at ? '<span class="d">' + t.done_at + '</span>' : '') +
+        '<button type="button" class="del" title="מחיקה" aria-label="מחיקה">×</button></li>';
+    }).join('') || '<li style="color:var(--text3);border:none">עוד אין משימות</li>';
+  }
+  function load() {
+    return fetch('/admin/marketing/today', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        // הזמן מהשרת + מה שעוד לא נשלח (יום חדש מתחיל מאפס); שדה שבאמצע כתיבה לא נדרס
+        if (loaded && $('mktDay').textContent !== d.day) pending = 0;
+        seconds = (d.seconds || 0) + pending;
+        goal = d.goal || 600;
+        $('mktDay').textContent = d.day;
+        if (document.activeElement !== $('mktDone')) $('mktDone').value = d.done_text || '';
+        if (document.activeElement !== $('mktIdeas')) $('mktIdeas').value = d.ideas_text || '';
+        renderTasks(d.tasks); loaded = true; paint();
+      }).catch(function () {});
+  }
+  function flush(extra) {
+    var body = extra || {};
+    if (pending > 0) { body.add_seconds = pending; pending = 0; }
+    if (!Object.keys(body).length) return Promise.resolve();
+    $('mktSaved').textContent = 'שומר...';
+    return post('/admin/marketing/today', body)
+      .then(function () { $('mktSaved').textContent = 'נשמר ✓'; })
+      .catch(function () { if (body.add_seconds) pending += body.add_seconds; $('mktSaved').textContent = '⚠ לא נשמר - ננסה שוב'; });
+  }
+  function saveTexts() {
+    clearTimeout(saveT);
+    saveT = setTimeout(function () { flush({ done_text: $('mktDone').value, ideas_text: $('mktIdeas').value }); }, 800);
+  }
+  function open() {
+    panel.classList.add('open'); lastAct = Date.now(); load();
+    setTimeout(function () { if (!$('mktDone').value) $('mktDone').focus(); }, 50);
+  }
+  function close() {
+    panel.classList.remove('open');
+    clearTimeout(saveT);
+    flush(loaded ? { done_text: $('mktDone').value, ideas_text: $('mktIdeas').value } : null);
+  }
+
+  btn.addEventListener('click', function () { panel.classList.contains('open') ? close() : open(); });
+  $('mktClose').addEventListener('click', close);
+  $('mktDone').addEventListener('input', saveTexts);
+  $('mktIdeas').addEventListener('input', saveTexts);
+  function addTask() {
+    var v = $('mktNew').value.trim(); if (!v) return;
+    $('mktNew').value = '';
+    post('/admin/marketing/task', { text: v }).then(function (d) { renderTasks(d.tasks); }).catch(function () { $('mktNew').value = v; });
+  }
+  $('mktAdd').addEventListener('click', addTask);
+  $('mktNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTask(); } });
+  $('mktTasks').addEventListener('click', function (e) {
+    var li = e.target.closest('li[data-id]'); if (!li) return;
+    var id = li.getAttribute('data-id');
+    if (e.target.matches('input[type=checkbox]')) {
+      post('/admin/marketing/task/' + id, { done: e.target.checked }).then(function (d) { renderTasks(d.tasks); });
+    } else if (e.target.classList.contains('del')) {
+      if (!confirm('למחוק את המשימה?')) return;
+      post('/admin/marketing/task/' + id, { delete: true }).then(function (d) { renderTasks(d.tasks); });
+    }
+  });
+  ['mousemove', 'keydown', 'scroll', 'touchstart', 'input'].forEach(function (ev) {
+    panel.addEventListener(ev, function () { lastAct = Date.now(); }, { passive: true });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('open')) close(); });
+
+  // הזמן נספר רק כשהחלון פתוח, הלשונית מוצגת, והייתה פעולה ב-3 הדקות האחרונות
+  setInterval(function () {
+    if (!panel.classList.contains('open') || document.visibilityState !== 'visible') return;
+    if (Date.now() - lastAct > IDLE_MS) { paint(); return; }
+    var before = seconds;
+    seconds++; pending++; paint();
+    if (before < goal && seconds >= goal) flush();
+    if (++tickN % 15 === 0) flush();
+  }, 1000);
+  window.addEventListener('pagehide', function () {
+    if (pending > 0 && navigator.sendBeacon) {
+      navigator.sendBeacon('/admin/marketing/today', new Blob([JSON.stringify({ add_seconds: pending })], { type: 'application/json' }));
+      pending = 0;
+    }
+  });
+  // בכל כניסה ובכל פעם שחוזרים ללשונית - מצב עדכני (גם יום חדש מתחיל מאפס)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
+  load();
+})();
+</script>
+</div>
