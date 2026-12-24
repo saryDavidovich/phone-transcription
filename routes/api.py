@@ -188,6 +188,19 @@ def voice_messages_heard():
     return jsonify({'ok': True})
 
 
+@api_bp.route('/voice-messages/announced', methods=['POST'])
+@api_bp.route('/voice-messages/listened', methods=['POST'])
+def voice_messages_mark():
+    """announced - שמע בכניסה "יש לך הודעה ממתינה בשלוחה 9"; listened - האזין להודעה בשלוחה 9."""
+    from services import voice_messages as VM
+    data = request.get_json(silent=True) or {}
+    customer = find_customer_by_phone(data.get('phone', ''))
+    ids = [int(x) for x in (data.get('ids') or []) if str(x).isdigit()]
+    if customer and ids:
+        (VM.mark_listened if request.path.endswith('/listened') else VM.mark_announced)(customer, ids, data.get('phone', ''))
+    return jsonify({'ok': True})
+
+
 @api_bp.route('/customer/<phone>/active', methods=['POST'])
 def customer_active(phone):
     """ה-IVR מדווח שהמתקשר הקיש בתפריט (ניסה לעשות משהו, גם אם לא הצליח) - מעכשיו הוא "לקוח"

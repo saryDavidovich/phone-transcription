@@ -55,7 +55,7 @@
         {% else %}חינם - דרך מודול הצינתוקים החינמיים של ימות.{% endif %}</div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">
-      <label style="font-size:13px">הלקוח ישמע אותה בכניסה
+      <label style="font-size:13px" title="בכניסה למערכת נשמע רק: יש לך הודעה ממתינה בשלוחה 9. ההודעה עצמה - בשלוחה 9">ההכרזה "יש לך הודעה בשלוחה 9" תישמע בכניסה
         <select class="form-input" name="repeat_times" style="width:auto;display:inline-block;padding:4px 8px">
           <option value="1" selected>פעם אחת</option>
           {% for n in range(2, 6) %}<option value="{{ n }}">{{ n }} פעמים (ב-{{ n }} כניסות)</option>{% endfor %}
@@ -67,7 +67,7 @@
 
   {% if voice_messages_list %}
   <table style="margin-top:16px">
-    <thead><tr><th>נוצרה</th><th>תוכן</th><th>{{ 'נשמעה' if vm_customer_id else 'שמעו' }}</th><th>מצב</th><th></th></tr></thead>
+    <thead><tr><th>נוצרה</th><th>תוכן</th><th>{{ 'האזין בשלוחה 9' if vm_customer_id else 'האזינו' }}</th><th>מצב</th><th></th></tr></thead>
     <tbody>
     {% for v in voice_messages_list %}{% set m = v.m %}
       <tr style="{% if not m.active %}opacity:.55{% endif %}">
@@ -75,8 +75,8 @@
         <td>{% if m.kind == 'file' %}<audio controls preload="none" src="{{ url_for('admin.voice_message_listen', mid=m.id) }}" style="height:32px;width:260px;max-width:100%"></audio>
             {% if m.text %}<div style="font-size:12px;color:var(--text2);margin-top:3px">🗣️ {{ m.text }}</div>{% endif %}
             {% else %}✍️ {{ m.text }}{% endif %}</td>
-        <td style="white-space:nowrap">{% if vm_customer_id %}{{ (v.heard_at | il_time) if v.heard_at else 'עוד לא' }}{% if (m.repeat_times or 1) > 1 %}<div style="font-size:11px;color:var(--text2)">{{ v.times }} מתוך {{ m.repeat_times }} פעמים</div>{% endif %}
-            {% else %}{{ v.heard_count }} לקוחות{% if (m.repeat_times or 1) > 1 %}<div style="font-size:11px;color:var(--text2)">כל אחד {{ m.repeat_times }} פעמים</div>{% endif %}{% endif %}</td>
+        <td style="white-space:nowrap">{% if vm_customer_id %}{{ (v.listened_at | il_time) if v.listened_at else 'עוד לא' }}<div style="font-size:11px;color:var(--text2)">הכרזה בכניסה: {{ v.announced }} מתוך {{ m.repeat_times or 1 }}</div>
+            {% else %}{{ v.heard_count }} לקוחות<div style="font-size:11px;color:var(--text2)">{{ v.announced_count }} שמעו הכרזה · עד {{ m.repeat_times or 1 }} פעמים</div>{% endif %}</td>
         <td>
           <form method="POST" action="{{ url_for('admin.voice_message_toggle', mid=m.id) }}" style="display:inline">
             <button class="btn btn-ghost" style="font-size:12px" type="submit">{{ '✅ פעילה - השבת' if m.active else '⏸ מושבתת - הפעל' }}</button>

@@ -1,8 +1,9 @@
 """
 הודעות קוליות ללקוחות (פרטית לכל לקוח, או תפוצתית לכל הלקוחות הרשומים).
 
-הלקוח שומע הודעה שממתינה לו בכניסה למערכת - פעם אחת עד הסוף - ואחר כך אפשר
-לשמוע אותה שוב בשלוחה 9 (ה-IVR: /api/voice-messages/<phone>, /api/voice-messages/heard).
+בכניסה למערכת הלקוח שומע רק הכרזה "יש לך הודעה ממתינה בשלוחה 9" (בלי לעכב אותו) - בכמה כניסות
+שנקבע להודעה (repeat_times). ההודעה עצמה נשמעת בכניסה לשלוחה 9, ושם אפשר גם לשמוע שוב.
+(ה-IVR: /api/voice-messages/<phone>, /api/voice-messages/announced, /api/voice-messages/listened)
 
 ארבעה מקורות ליצירה בממשק: קובץ שמע שמעלים, הקלטה ישירה בדפדפן, טקסט בקול הקריין
 (services/narrator - הקול היציב) - שלושתם מומרים ל-WAV ומועלים לימות, לתיקייה /voice_messages -
@@ -65,20 +66,26 @@ def message_payload(m):
 
 
 def for_caller(customer):
-    """pending - לא נשמעו עדיין (מהישנה לחדשה); replay - לשמיעה חוזרת (מהחדשה לישנה)."""
+    """pending - להכריז עליהן בכניסה (לא האזין, ועוד לא הוכרזו מספר הפעמים שנקבע);
+    unheard - שעוד לא האזין להן (מושמעות מיד בכניסה לשלוחה 9, מהישנה לחדשה);
+    replay - לשמיעה חוזרת בשלוחה 9 (מהחדשה לישנה)."""
     from models import VoiceMessageHeard
     if not customer:
-        return {'pending': [], 'replay': []}
+        return {'pending': [], 'unheard': [], 'replay': []}
     msgs = _visible_query(customer).order_by(_order_col()).all()
     # הודעה תפוצתית - רק ללקוחות שכבר היו רשומים כששלחו אותה (מתקשר חדש לא שומע הודעות ישנות)
     joined = customer.created_at
     msgs = [m for m in msgs if m.customer_id is not None or not joined or not m.created_at or joined <= m.created_at]
-    heard = {h.message_id: (h.times or 1) for h in VoiceMessageHeard.query.filter_by(customer_id=customer.id).all()}
-    # ממתינה = עוד לא נשמעה מספר הפעמים שנקבע לה (repeat_times)
-    pending = [message_payload(m) for m in msgs if heard.get(m.id, 0) < max(1, m.repeat_times or 1)]
+    rows = {h.message_id: h for h in VoiceMessageHeard.query.filter_by(customer_id=customer.id).all()}
+    unheard_m = [m for m in msgs if not (rows.get(m.id) and rows[m.id].listened_at)]
+    pending = [message_payload(m) for m in unheard_m
+               if ((rows[m.id].announced or 0) if m.id in rows else 0) < max(1, m.repeat_times or 1)]
     since = datetime.utcnow() - timedelta(days=REPLAY_DAYS)
-    replay = [message_payload(m) for m in reversed(msgs) if m.created_at and m.created_at >= since][:REPLAY_LIMIT]
-    return {'pending': pending, 'replay': replay, 'beep': beep_path()}
+    recent = [m for m in reversed(msgs) if m.created_at and m.created_at >= since][:REPLAY_LIMIT]
+    ids = {m.id for m in recent}
+    replay = [message_payload(m) for m in recent] + [message_payload(m) for m in unheard_m if m.id not in ids]
+    return {'pending': pending, 'unheard': [message_payload(m) for m in unheard_m],
+            'replay': replay, 'beep': beep_path()}
 
 
 # ---------------------------------------------------------------------------
@@ -396,16 +403,39 @@ def _order_col():
     return VoiceMessage.created_at.asc()
 
 
-def mark_heard(customer, ids, phone=''):
+def _row(customer, mid, phone):
     from app import db
     from models import VoiceMessageHeard
+    h = VoiceMessageHeard.query.filter_by(message_id=mid, customer_id=customer.id).first()
+    if not h:
+        h = VoiceMessageHeard(message_id=mid, customer_id=customer.id, phone=phone, times=0, announced=0)
+        db.session.add(h)
+    return h
+
+
+def mark_announced(customer, ids, phone=''):
+    """שמע בכניסה את ההכרזה "יש לך הודעה ממתינה בשלוחה 9" עד הסוף."""
+    from app import db
     for mid in ids:
-        h = VoiceMessageHeard.query.filter_by(message_id=mid, customer_id=customer.id).first()
-        if h:
-            h.times = (h.times or 1) + 1
-        else:
-            db.session.add(VoiceMessageHeard(message_id=mid, customer_id=customer.id, phone=phone, times=1))
+        h = _row(customer, mid, phone)
+        h.announced = (h.announced or 0) + 1
     db.session.commit()
+
+
+def mark_listened(customer, ids, phone=''):
+    """האזין להודעה עצמה (שלוחה 9)."""
+    from app import db
+    for mid in ids:
+        h = _row(customer, mid, phone)
+        h.times = (h.times or 0) + 1
+        if not h.listened_at:
+            h.listened_at = datetime.utcnow()
+    db.session.commit()
+
+
+def mark_heard(customer, ids, phone=''):
+    """(ה-IVR הקודם: שמע את ההודעה בכניסה עד הסוף) = האזין."""
+    mark_listened(customer, ids, phone)
 
 
 def create(customer_id, kind, text='', audio=None, filename='', repeat_times=1):

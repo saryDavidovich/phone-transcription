@@ -826,8 +826,11 @@ def _voice_messages_for(customer_id):
     for m in msgs:
         heard = VoiceMessageHeard.query.filter_by(message_id=m.id)
         first = heard.order_by(VoiceMessageHeard.heard_at).first() if customer_id else None
-        out.append({'m': m, 'heard_count': heard.count(), 'heard_at': first.heard_at if first else None,
-                    'times': (first.times or 1) if first else 0})
+        out.append({'m': m,
+                    'heard_count': heard.filter(VoiceMessageHeard.listened_at.isnot(None)).count(),
+                    'announced_count': heard.filter(VoiceMessageHeard.announced > 0).count(),
+                    'listened_at': first.listened_at if first else None,
+                    'announced': (first.announced or 0) if first else 0})
     return out
 
 

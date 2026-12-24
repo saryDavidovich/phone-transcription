@@ -850,8 +850,8 @@ class MessageAttachment(db.Model):
 
 
 class VoiceMessage(db.Model):
-    """הודעה קולית שהלקוח שומע בכניסה למערכת (אחרי 001, לפני 002), פעם אחת, ואחר כך
-    אפשר לשמוע שוב בשלוחה 9. customer_id ריק = הודעה תפוצתית לכל הלקוחות הרשומים.
+    """הודעה קולית ללקוח. בכניסה למערכת הוא שומע רק הכרזה "יש לך הודעה ממתינה בשלוחה 9"
+    (repeat_times = בכמה כניסות), וההודעה עצמה נשמעת בשלוחה 9. customer_id ריק = הודעה תפוצתית לכל הלקוחות הרשומים.
     kind: 'file' - קובץ שמע שהועלה לימות (yemot_path), 'tts' - טקסט בהקראה ממוחשבת של ימות."""
     __tablename__ = 'voice_messages'
     id = db.Column(db.Integer, primary_key=True)
@@ -877,14 +877,16 @@ class VoiceTemplate(db.Model):
 
 
 class VoiceMessageHeard(db.Model):
-    """מי שמע איזו הודעה (עד הסוף) בכניסה למערכת."""
+    """מי שמע איזו הודעה: הכרזה בכניסה (announced) והאזנה להודעה עצמה בשלוחה 9 (listened_at)."""
     __tablename__ = 'voice_message_heard'
     id = db.Column(db.Integer, primary_key=True)
     message_id = db.Column(db.Integer, db.ForeignKey('voice_messages.id', ondelete='CASCADE'), nullable=False, index=True)
     customer_id = db.Column(db.Integer, nullable=False, index=True)
     phone = db.Column(db.String(20))
     heard_at = db.Column(db.DateTime, default=datetime.utcnow)
-    times = db.Column(db.Integer, default=1)          # כמה פעמים כבר שמע אותה עד הסוף
+    times = db.Column(db.Integer, default=1)          # (ישן) כמה פעמים שמע אותה עד הסוף בכניסה
+    announced = db.Column(db.Integer, default=0)      # כמה פעמים שמע בכניסה "יש לך הודעה ממתינה בשלוחה 9"
+    listened_at = db.Column(db.DateTime)              # מתי האזין להודעה עצמה (שלוחה 9; לפני כן - בכניסה)
     __table_args__ = (db.UniqueConstraint('message_id', 'customer_id', name='uq_voice_heard'),)
 
 
