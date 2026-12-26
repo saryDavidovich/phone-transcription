@@ -137,6 +137,8 @@
       <input class="form-input" type="date" name="promo_free_until" value="{{ promo.until }}" style="width:auto"></div>
     <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="promo_free_ask_first" value="1" {{ 'checked' if promo.ask_first }}> לשאול לפני ההקלטה
       {{ tip('הודעה 323: 1 = לממש עכשיו חינם, 2 = במסלול הרגיל. הנוסח נערך בדף הקריין') }}</label>
+    <label class="st-chk" style="padding-bottom:8px"><input type="checkbox" name="intro002" value="1" {{ 'checked' if promo.intro002 }}> להשמיע בכניסה את הודעה 002
+      {{ tip('הודעת הכניסה הזמנית (למשל הכרזת המבצע), אחרי "שלום, ברוכים הבאים". כבוי = לא נשמעת לאף אחד. גם כשדלוק - מי שכבר מימש היום את ההקלטה החינמית לא שומע אותה עד חצות') }}</label>
     <button class="btn btn-primary" type="submit">💾 שמירת המבצע</button>
   </form>
   <div class="st-status">

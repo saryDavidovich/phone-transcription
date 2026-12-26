@@ -2236,6 +2236,7 @@ def promo_settings_save():
     set_setting('promo_free_minutes', str(mins))
     set_setting('promo_free_needs_balance', '0' if request.form.get('promo_free_needs_balance') == '0' else '1')
     set_setting('promo_free_ask_first', '1' if request.form.get('promo_free_ask_first') == '1' else '0')
+    set_setting('ivr_intro_002_on', '1' if request.form.get('intro002') == '1' else '0')
     flash('✔ הגדרות המבצע נשמרו')
     return redirect(url_for('admin.settings') + '#promo')
 
@@ -2462,7 +2463,8 @@ def settings():
         slow_pages = []
     from services import pricing as _P
     from sqlalchemy import func as _f
-    promo = _P.promo_settings()
+    promo = dict(_P.promo_settings())
+    promo['intro002'] = get_setting('ivr_intro_002_on', '0') == '1'
     _start = _P._il_now().replace(hour=0, minute=0, second=0, microsecond=0)
     from zoneinfo import ZoneInfo as _Z
     _start = _start.astimezone(_Z('UTC')).replace(tzinfo=None)

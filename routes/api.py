@@ -167,7 +167,11 @@ def system_messages_for_ivr():
     except Exception:
         db.session.rollback()
     rows = SystemMessage.query.filter(SystemMessage.kind == 'tts').all()
-    return jsonify({str(m.num): {'r': bool(m.recorded), 't': m.text or m.default_text or ''} for m in rows})
+    out = {str(m.num): {'r': bool(m.recorded), 't': m.text or m.default_text or ''} for m in rows}
+    # מתגים כלליים ל-IVR (נטענים יחד עם הנוסחים, פעם בדקה). intro002 - להשמיע בכניסה את הודעה 002
+    row = Settings.query.filter_by(key='ivr_intro_002_on').first()
+    out['_flags'] = {'intro002': bool(row and row.value == '1')}
+    return jsonify(out)
 
 
 @api_bp.route('/voice-messages/<phone>', methods=['GET'])
