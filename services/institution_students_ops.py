@@ -6,6 +6,8 @@
 - הזיכוי החודשי האוטומטי והמייל השבועי על יתרה נמוכה (נקראים מלולאת הרקע ב-services/tasks.py).
 """
 import logging
+import os
+from html import escape
 import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -160,14 +162,14 @@ def _email_monthly_summary(inst, month, amount, ok, skipped):
     to = inst.notify_email or inst.email
     if not to:
         return
-    lines = [f'הזיכוי החודשי לחודש {month[5:]}/{month[:4]} בוצע: {ok} תלמידים קיבלו {amount:.2f} ₪ כל אחד '
-             f'(סה"כ {ok * amount:.2f} ₪ מיתרת המוסד).',
-             f'יתרת המוסד אחרי הזיכוי: {inst.balance or 0:.2f} ₪.']
+    from services import email_templates as ET
+    names = ''
     if skipped:
-        names = ', '.join((s.student_display_name or s.name or s.student_number or '') for s in skipped[:30])
-        lines.append(f'\nשימו לב: {len(skipped)} תלמידים לא זוכו כי יתרת המוסד לא הספיקה: {names}'
-                     + (' ועוד' if len(skipped) > 30 else '') + '. אחרי טעינת יתרה אפשר לזכות אותם מרשימת התלמידים.')
-    _send(to, f'זיכוי חודשי לתלמידים - {month[5:]}/{month[:4]}', 'הזיכוי החודשי בוצע', '\n'.join(lines))
+        names = ', '.join((x.student_display_name or x.name or x.student_number or '') for x in skipped[:30]) \
+            + (' ועוד' if len(skipped) > 30 else '')
+    _send_tpl(to, 'inst_monthly_credit', {'מוסד': inst.name or '', 'חודש': f'{month[5:]}/{month[:4]}', 'תלמידים': ok,
+                                          'סכום': f'{amount:.2f}', 'סה"כ': f'{ok * amount:.2f}', 'יתרה': ET.money(inst.balance),
+                                          'לא_זוכו': len(skipped) if skipped else '', 'שמות': names})
 
 
 # ---------------------------------------------------------------- יתרה נמוכה
@@ -197,17 +199,29 @@ def run_low_balance_emails():
         to = inst.notify_email or inst.email
         if not to:
             continue
-        rows = '\n'.join(f'• {s.student_display_name or s.name or "—"} ({s.student_number or s.phone or ""}): {s.balance or 0:.2f} ₪'
-                         for s in low[:80])
-        body = (f'{len(low)} תלמידים עם יתרה נמוכה מ-{th:.2f} ₪:\n\n{rows}'
-                + ('\n…' if len(low) > 80 else '')
-                + f'\n\nיתרת המוסד: {inst.balance or 0:.2f} ₪. אפשר לזכות כמה תלמידים יחד מרשימת התלמידים (סימון ← "זיכוי").')
+        rows = ''.join(f'<li>{escape(s.student_display_name or s.name or "—")} ({escape(s.student_number or s.phone or "")}): '
+                       f'{s.balance or 0:.2f} ₪</li>' for s in low[:80])
+        base = os.environ.get('APP_BASE_URL', os.environ.get('APP_URL', '')).rstrip('/')
         try:
-            _send(to, f'תלמידים עם יתרה נמוכה ({len(low)})', 'תלמידים עם יתרה נמוכה', body, button='/institution/students?f=low')
+            _send_tpl(to, 'inst_low_balance', {'מוסד': inst.name or '', 'כמה': len(low), 'סף': f'{th:.2f}',
+                                               'יתרה': f'{inst.balance or 0:.2f}',
+                                               'קישור_תלמידים': f'{base}/institution/students?f=low' if base else ''},
+                      {'רשימה': f'<ul style="padding-right:20px;line-height:1.8">{rows}{"<li>…</li>" if len(low) > 80 else ""}</ul>'})
             sent += 1
         except Exception:
             log.exception(f'low balance email failed for institution {inst.id}')
     return sent
+
+
+def _send_tpl(to, key, vars_, blocks=None):
+    """מייל למוסד לפי הנוסח בדף "נוסחי מיילים" (services/email_templates)."""
+    import sendgrid
+    from sendgrid.helpers.mail import Mail, Email
+    from services import email_templates as ET
+    subject, html = ET.mail(key, vars_, blocks, circles=False, can_reply=True)
+    msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
+               to_emails=to, subject=subject, html_content=html)
+    sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(msg)
 
 
 def _send(to, subject, title, body, button=None):

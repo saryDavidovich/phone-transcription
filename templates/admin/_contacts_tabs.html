@@ -1,7 +1,8 @@
-{# לשוניות בדף המיילים: כתובות מייל / מתקשרים #}
+{# לשוניות בדף המיילים: כתובות מייל / מתקשרים / נוסחי מיילים #}
 <div class="ct-tabs">
   <a href="{{ url_for('admin.email_registry') }}" class="{{ 'on' if active == 'emails' }}">✉ כתובות מייל</a>
   <a href="{{ url_for('admin.callers') }}" class="{{ 'on' if active == 'callers' }}">📞 מתקשרים</a>
+  <a href="{{ url_for('admin.email_templates') }}" class="{{ 'on' if active == 'templates' }}">📝 נוסחי מיילים</a>
 </div>
 <style>
 .ct-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:14px }

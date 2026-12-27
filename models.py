@@ -354,6 +354,15 @@ class FeatureNote(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class EmailTemplate(db.Model):
+    """נוסח ערוך של סוג מייל ללקוחות (services/email_templates.py). אין שורה = נשלח נוסח ברירת המחדל."""
+    __tablename__ = 'email_templates'
+    key = db.Column(db.String(64), primary_key=True)
+    subject = db.Column(db.Text, default='')
+    body = db.Column(db.Text, default='')
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class MarketingDay(db.Model):
     """עיגול השיווק היומי (ממשק הניהול): מה עשיתי היום לשיווק, רעיונות איך להביא עוד אנשים,
     וכמה זמן הקדשתי לזה (היעד: 10 דקות ביום). שורה אחת לכל יום (לפי שעון ישראל)."""

@@ -131,13 +131,8 @@ def _rate(key, limit, window):
 
 def _send_code_mail(c, code, purpose):
     what = {'login': 'כניסה לאזור האישי', 'device': 'אימות כניסה ממכשיר חדש'}.get(purpose, 'אימות')
-    body = (f'<p style="line-height:1.8">שלום {c.name or ""},</p>'
-            f'<p style="line-height:1.8">הקוד ל{what} בתמלול פון:</p>' + CA.code_block(code) +
-            f'<p style="line-height:1.8">הקוד תקף ל-{CA.CODE_MINUTES} דקות. אל תמסרו אותו לאף אחד - '
-            'הצוות שלנו לעולם לא יבקש אותו.</p>'
-            '<p style="color:#6b7280;font-size:13px;line-height:1.6">אם לא ניסיתם להיכנס - התעלמו מההודעה. '
-            'אם זה חוזר על עצמו, מומלץ להחליף סיסמה.</p>')
-    CA.send_mail(c.email, f'קוד כניסה: {code} - תמלול פון', 'קוד חד-פעמי', body)
+    CA.send_template(c.email, 'portal_code', {'שם': c.name or '', 'קוד': code, 'מטרה': what, 'תוקף': CA.CODE_MINUTES},
+                     {'קוד_גדול': CA.code_block(code)})
 
 
 def _start_code(c, purpose, **extra):
@@ -231,15 +226,19 @@ def _alert_new_login(c, method):
     try:
         how = {'password': 'סיסמה + קוד למייל', 'google': 'חשבון Google', 'code': 'קוד למייל',
                'call': 'אימות בשיחה'}.get(method, method)
-        body = (f'<p style="line-height:1.8">שלום {c.name or ""},</p>'
-                f'<p style="line-height:1.8">בוצעה כניסה לאזור האישי שלך ממכשיר חדש: <b>{CA.device_label()}</b>, '
-                f'{_loc(datetime.utcnow())} ({how}).</p>'
-                '<p style="line-height:1.8">אם זה לא היית את/ה - היכנסו מיד, החליפו סיסמה ולחצו "ניתוק מכל המכשירים" '
-                'בהגדרות, או פנו אלינו.</p>')
-        threading.Thread(target=_send_bg, args=(c.email, 'כניסה חדשה לאזור האישי - תמלול פון', 'כניסה ממכשיר חדש', body),
+        args = (c.email, 'portal_new_login', {'שם': c.name or '', 'מכשיר': CA.device_label(),
+                                              'זמן': _loc(datetime.utcnow()), 'אופן': how})
+        threading.Thread(target=_send_tpl_bg, args=args,
                          daemon=True).start()
     except Exception:
         log.exception('alert_new_login failed')
+
+
+def _send_tpl_bg(to, key, vars_):
+    try:
+        CA.send_template(to, key, vars_)
+    except Exception:
+        log.exception('customer mail failed')
 
 
 def _send_bg(to, subject, title, body):
@@ -1129,9 +1128,7 @@ def settings_email_start():
     code = CA.issue_code(c, 'email', new)
     db.session.commit()
     try:
-        CA.send_mail(new, f'קוד לאימות המייל: {code} - תמלול פון', 'אימות כתובת מייל',
-                     '<p style="line-height:1.8">כדי לעדכן את המייל באזור האישי, הקלידו את הקוד:</p>' + CA.code_block(code) +
-                     f'<p style="color:#6b7280;font-size:13px">הקוד תקף ל-{CA.CODE_MINUTES} דקות.</p>')
+        CA.send_template(new, 'portal_email_code', {'קוד': code, 'תוקף': CA.CODE_MINUTES}, {'קוד_גדול': CA.code_block(code)})
     except Exception:
         log.exception('email change code failed')
         return _err('שליחת המייל נכשלה. בדקו את הכתובת ונסו שוב', 502)

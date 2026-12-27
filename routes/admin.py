@@ -1554,8 +1554,9 @@ def _service_message_html(body, phone=None):
     """הודעת שירות לקוחות (שיחה עם לקוח / תיבת פניות) - באותו עיצוב של כל המיילים.
     body נכנס כמו שהוא (כמו קודם), כולל ירידות שורה."""
     from services import email_layout as L
-    card = L.title('הודעה מתמלול פון') + L.text_block(body, escape_text=False) + L.signature(can_reply=True)
-    return L.wrap(card, phone=phone)
+    from services import email_templates as ET
+    return ET.mail('service_message', {'טלפון': phone or ''}, {'הודעה': L.text_block(body, escape_text=False)},
+                   phone=phone, can_reply=True)[1]
 
 
 def _send_customer_conversation_email(to_email, phone, body, message_id, in_reply_to=None):
@@ -5867,3 +5868,55 @@ def calls_import_run():
     d, _, fname = path.rpartition('/')
     return redirect(url_for('admin.calls_import', path=d or '/', file=fname))
 
+
+
+# ---------------------------------------------------------------- נוסחי מיילים ללקוחות
+@admin_bp.route('/email-templates')
+@login_required
+def email_templates():
+    """כל סוגי המיילים שנשלחים ללקוחות, לפי לשוניות - עריכת הנושא והגוף (services/email_templates.py)."""
+    from services import email_templates as ET
+    return render_template('admin/email_templates.html', tabs=ET.TABS, data=ET.to_json())
+
+
+@admin_bp.route('/email-templates/<key>', methods=['POST'])
+@login_required
+def email_template_save(key):
+    from services import email_templates as ET
+    if key not in ET.TEMPLATES:
+        return jsonify({'ok': False, 'error': 'לא קיים'}), 404
+    d = request.get_json(silent=True) or {}
+    subject, body = (d.get('subject') or '').strip(), (d.get('body') or '').replace('\r\n', '\n')
+    if not subject or not body.strip():
+        return jsonify({'ok': False, 'error': 'הנושא והגוף לא יכולים להיות ריקים'}), 400
+    t = ET.TEMPLATES[key]
+    if subject == t['subject'] and body.strip('\n') == t['body']:
+        ET.reset(key)
+        return jsonify({'ok': True, 'edited': False})
+    ET.save(key, subject[:500], body[:50000])
+    return jsonify({'ok': True, 'edited': True})
+
+
+@admin_bp.route('/email-templates/<key>/reset', methods=['POST'])
+@login_required
+def email_template_reset(key):
+    from services import email_templates as ET
+    if key not in ET.TEMPLATES:
+        return jsonify({'ok': False}), 404
+    ET.reset(key)
+    t = ET.TEMPLATES[key]
+    return jsonify({'ok': True, 'subject': t['subject'], 'body': t['body']})
+
+
+@admin_bp.route('/email-templates/<key>/preview', methods=['POST'])
+@login_required
+def email_template_preview(key):
+    from services import email_templates as ET
+    if key not in ET.TEMPLATES:
+        return jsonify({'ok': False}), 404
+    d = request.get_json(silent=True) or {}
+    try:
+        subject, html = ET.sample(key, d.get('subject') or '', d.get('body') or '')
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e)}), 400
+    return jsonify({'ok': True, 'subject': subject, 'html': html})

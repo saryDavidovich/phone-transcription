@@ -1,0 +1,200 @@
+{% extends 'admin/base.html' %}
+{% block title %}נוסחי מיילים{% endblock %}
+{% block page_title %}📝 נוסחי המיילים ללקוחות{% endblock %}
+{% block content %}
+{% with active='templates' %}{% include 'admin/_contacts_tabs.html' %}{% endwith %}
+
+<div class="et-tabs" id="etTabs">
+  {% for k, label in tabs %}<button type="button" data-tab="{{ k }}">{{ label }} <span class="n"></span></button>{% endfor %}
+</div>
+
+<div class="et-wrap">
+  <div class="et-list" id="etList"></div>
+
+  <div class="et-edit card" id="etEdit">
+    <div class="et-head">
+      <div>
+        <div class="et-name" id="etName"></div>
+        <div class="et-when" id="etWhen"></div>
+      </div>
+      <span class="et-badge" id="etBadge">✏️ נערך</span>
+    </div>
+
+    <label class="form-label">נושא המייל</label>
+    <input class="form-input" id="etSubject" autocomplete="off">
+
+    <div class="et-chips" id="etVars"></div>
+    <div class="et-chips" id="etBlocks"></div>
+
+    <label class="form-label" style="margin-top:10px">גוף המייל</label>
+    <textarea class="form-input" id="etBody" rows="16" spellcheck="false"></textarea>
+
+    <div class="et-actions">
+      <button type="button" class="btn btn-primary" id="etSave">💾 שמירה</button>
+      <button type="button" class="btn btn-ghost" id="etReset">↺ חזרה לנוסח המקורי</button>
+      <span id="etMsg" class="et-msg"></span>
+    </div>
+
+    <details class="et-help">
+      <summary>איך כותבים (עיצוב, משתנים וכפתורים)</summary>
+      <table>
+        <tr><td><code># כותרת</code></td><td>כותרת גדולה (<code>## </code> - כותרת משנה)</td></tr>
+        <tr><td>שורה ריקה</td><td>פסקה חדשה. שורות רצופות = אותה פסקה, כל אחת בשורה משלה</td></tr>
+        <tr><td><code>**מודגש**</code></td><td>טקסט מודגש &nbsp;·&nbsp; <code>~~מחוק~~</code> - קו חוצה</td></tr>
+        <tr><td><code>~ טקסט</code></td><td>טקסט קטן ואפור (הערות, חתימה)</td></tr>
+        <tr><td><code>&gt; טקסט</code></td><td>תיבה כחולה. <code>&gt;!</code> אדומה, <code>&gt;+</code> ירוקה, <code>&gt;$</code> צהובה. שורות רצופות עם אותו סימן = תיבה אחת</td></tr>
+        <tr><td><code>{שם}</code></td><td>משתנה - לחיצה על הכפתורים למעלה מכניסה אותו. <code>{שם?}</code> - אם הוא ריק, כל השורה לא תוצג</td></tr>
+        <tr><td><code>[שלום {שם_פרטי}, ]</code></td><td>קטע בסוגריים מרובעים עם משתנה - מוצג רק אם למשתנה יש ערך</td></tr>
+        <tr><td><code>[[תמלול]]</code></td><td>חלק שהמערכת בונה לבד (התמלול, קובץ מצורף, טבלה...) - אפשר להזיז אותו או למחוק</td></tr>
+        <tr><td><code>((תווית | כתובת))</code></td><td>כפתור צהוב. <code>((+...))</code> ירוק, <code>((=...))</code> כחול. כתובת ריקה = הכפתור לא מוצג</td></tr>
+        <tr><td><code>[טקסט](כתובת)</code></td><td>קישור בתוך הטקסט</td></tr>
+      </table>
+      <p>המסגרת הכחולה של "תמלול פון" ועיגולי הטעינה מתווספים אוטומטית לכל מייל. אם יש טעות בנוסח הערוך, נשלח הנוסח המקורי - מייל לא נתקע בגלל נוסח.</p>
+    </details>
+  </div>
+
+  <div class="et-prev card">
+    <div class="et-prev-h">תצוגה מקדימה <span>(עם ערכים לדוגמה)</span></div>
+    <div class="et-prev-subj" id="etPrevSubj"></div>
+    <iframe id="etFrame" title="תצוגה מקדימה"></iframe>
+  </div>
+</div>
+
+<style>
+.et-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.et-tabs button{border:1px solid var(--border);background:var(--surface);color:var(--text2);padding:8px 14px;border-radius:20px;font-weight:600;cursor:pointer;font-size:14px}
+.et-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.et-tabs .n{font-size:11px;opacity:.75}
+.et-wrap{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:1300px){.et-wrap{grid-template-columns:220px minmax(0,1fr)}.et-prev{grid-column:1/-1}}
+@media (max-width:800px){.et-wrap{grid-template-columns:1fr}}
+.et-list{display:flex;flex-direction:column;gap:4px}
+.et-list button{text-align:right;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:9px 11px;border-radius:9px;cursor:pointer;font-size:13.5px;line-height:1.4}
+.et-list button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.et-list button .e{color:var(--amber);font-size:11px;margin-right:4px}
+.et-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:10px}
+.et-name{font-size:17px;font-weight:700}
+.et-when{font-size:13px;color:var(--text2);margin-top:3px;line-height:1.6}
+.et-badge{display:none;font-size:12px;background:rgba(245,158,11,.15);color:var(--amber);padding:3px 9px;border-radius:12px;white-space:nowrap}
+.et-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
+.et-chips b{font-size:12px;color:var(--text2);margin-left:4px}
+.et-chips button{border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:12px;padding:3px 9px;border-radius:12px;cursor:pointer}
+.et-chips.blk button{border-style:dashed}
+#etBody{font-size:14px;line-height:1.7;min-height:340px;resize:vertical;direction:rtl}
+.et-actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.et-msg{font-size:13px;color:var(--text2)}
+.et-help{margin-top:14px;font-size:13px;color:var(--text2)}
+.et-help summary{cursor:pointer;font-weight:600;color:var(--text)}
+.et-help table{margin-top:8px;border-collapse:collapse;width:100%}
+.et-help td{padding:5px 6px;border-bottom:1px solid var(--border);vertical-align:top}
+.et-help code{background:var(--surface2);padding:1px 5px;border-radius:4px;white-space:nowrap}
+.et-prev{position:sticky;top:10px}
+.et-prev-h{font-weight:700;margin-bottom:6px}.et-prev-h span{font-weight:400;font-size:12px;color:var(--text2)}
+.et-prev-subj{font-size:13px;background:var(--surface2);border-radius:8px;padding:7px 10px;margin-bottom:8px}
+#etFrame{width:100%;height:70vh;border:1px solid var(--border);border-radius:10px;background:#eef4fb}
+</style>
+
+<script>
+(function () {
+  var DATA = {{ data|safe }};
+  var $ = function (id) { return document.getElementById(id); };
+  var byKey = {}; DATA.forEach(function (t) { byKey[t.key] = t; });
+  var tab = null, cur = null, dirty = false, prevT = null, lastFocus = 'etBody';
+  try { tab = localStorage.getItem('etTab'); cur = localStorage.getItem('etKey'); } catch (e) {}
+
+  function counts() {
+    document.querySelectorAll('#etTabs button').forEach(function (b) {
+      var all = DATA.filter(function (t) { return t.tab === b.dataset.tab; });
+      var ed = all.filter(function (t) { return t.edited; }).length;
+      b.querySelector('.n').textContent = '(' + all.length + (ed ? ' · ' + ed + ' נערכו' : '') + ')';
+    });
+  }
+  function showTab(k) {
+    tab = k; try { localStorage.setItem('etTab', k); } catch (e) {}
+    document.querySelectorAll('#etTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === k); });
+    var list = DATA.filter(function (t) { return t.tab === k; });
+    $('etList').innerHTML = '';
+    list.forEach(function (t) {
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.key = t.key;
+      b.innerHTML = '<span></span>' + (t.edited ? '<span class="e">✏️ נערך</span>' : '');
+      b.firstChild.textContent = t.name;
+      b.onclick = function () { open(t.key); };
+      $('etList').appendChild(b);
+    });
+    if (!cur || !byKey[cur] || byKey[cur].tab !== k) cur = list[0] && list[0].key;
+    if (cur) open(cur, true);
+  }
+  function chip(box, label, text, title) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || '';
+    b.onclick = function () { insert(text); };
+    box.appendChild(b);
+  }
+  function insert(text) {
+    var ta = $(lastFocus), s = ta.selectionStart, e = ta.selectionEnd;
+    if (lastFocus === 'etSubject') text = text.trim();
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    ta.focus(); ta.selectionStart = ta.selectionEnd = s + text.length;
+    changed();
+  }
+  function open(key, silent) {
+    if (dirty && !silent && !confirm('יש שינויים שלא נשמרו. לעבור בלי לשמור?')) return;
+    var t = byKey[key]; if (!t) return;
+    cur = key; dirty = false; try { localStorage.setItem('etKey', key); } catch (e) {}
+    document.querySelectorAll('#etList button').forEach(function (b) { b.classList.toggle('on', b.dataset.key === key); });
+    $('etName').textContent = t.name; $('etWhen').textContent = t.when;
+    $('etSubject').value = t.subject; $('etBody').value = t.body;
+    $('etBadge').style.display = t.edited ? 'inline-block' : 'none';
+    $('etVars').innerHTML = '<b>משתנים:</b>'; $('etBlocks').innerHTML = '';
+    t.vars.forEach(function (v) { chip($('etVars'), '{' + v.name + '}', '{' + v.name + '}', v.desc); });
+    if (t.blocks.length) {
+      $('etBlocks').className = 'et-chips blk'; $('etBlocks').innerHTML = '<b>חלקים קבועים:</b>';
+      t.blocks.forEach(function (v) { chip($('etBlocks'), '[[' + v.name + ']]', '\n[[' + v.name + ']]\n', v.desc); });
+    }
+    $('etMsg').textContent = '';
+    preview();
+  }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
+  }
+  function preview() {
+    clearTimeout(prevT);
+    prevT = setTimeout(function () {
+      post('/admin/email-templates/' + cur + '/preview', { subject: $('etSubject').value, body: $('etBody').value })
+        .then(function (d) {
+          $('etPrevSubj').textContent = 'נושא: ' + d.subject;
+          $('etFrame').srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#eef4fb">' + d.html + '</body>';
+        }).catch(function (e) { $('etPrevSubj').textContent = '⚠ ' + e.message; });
+    }, 350);
+  }
+  function changed() { dirty = true; $('etMsg').textContent = 'יש שינויים שלא נשמרו'; preview(); }
+  $('etSubject').addEventListener('focus', function () { lastFocus = 'etSubject'; });
+  $('etBody').addEventListener('focus', function () { lastFocus = 'etBody'; });
+  $('etSubject').addEventListener('input', changed);
+  $('etBody').addEventListener('input', changed);
+  $('etSave').onclick = function () {
+    var t = byKey[cur];
+    $('etSave').disabled = true;
+    post('/admin/email-templates/' + cur, { subject: $('etSubject').value, body: $('etBody').value })
+      .then(function (d) {
+        t.subject = $('etSubject').value; t.body = $('etBody').value; t.edited = d.edited; dirty = false;
+        $('etMsg').textContent = '✔ נשמר - מהמייל הבא יישלח הנוסח הזה';
+        $('etBadge').style.display = d.edited ? 'inline-block' : 'none';
+        counts(); var k = cur; showTab(tab); open(k, true); $('etMsg').textContent = '✔ נשמר - מהמייל הבא יישלח הנוסח הזה';
+      }).catch(function (e) { $('etMsg').textContent = '⚠ ' + e.message; })
+      .finally(function () { $('etSave').disabled = false; });
+  };
+  $('etReset').onclick = function () {
+    if (!confirm('להחזיר את הנוסח המקורי? השינויים שלך במייל הזה יימחקו.')) return;
+    post('/admin/email-templates/' + cur + '/reset').then(function (d) {
+      var t = byKey[cur]; t.subject = d.subject; t.body = d.body; t.edited = false; dirty = false;
+      counts(); var k = cur; showTab(tab); open(k, true); $('etMsg').textContent = '✔ חזר לנוסח המקורי';
+    });
+  };
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  document.querySelectorAll('#etTabs button').forEach(function (b) { b.onclick = function () { if (dirty && !confirm('יש שינויים שלא נשמרו. לעבור בלי לשמור?')) return; dirty = false; cur = null; showTab(b.dataset.tab); }; });
+  counts();
+  showTab(tab && DATA.some(function (t) { return t.tab === tab; }) ? tab : DATA[0].tab);
+})();
+</script>
+{% endblock %}

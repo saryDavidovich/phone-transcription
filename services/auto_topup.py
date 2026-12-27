@@ -222,11 +222,8 @@ def charge_now(a, c):
 def _mail_failed(c, why):
     try:
         from services import customer_auth as CA
-        body = (f'<p style="line-height:1.8">שלום,</p><p style="line-height:1.8">הטעינה האוטומטית של היתרה שלך בתמלול פון '
-                f'לא הצליחה ({why}), ולכן כיבינו אותה.</p><p style="line-height:1.8">אפשר לטעון ידנית או להפעיל מחדש עם '
-                'כרטיס אחר באזור האישי ← יתרה וחיובים.</p>')
         if c.email:
-            CA.send_mail(c.email, 'הטעינה האוטומטית כובתה - תמלול פון', 'טעינה אוטומטית', body)
+            CA.send_template(c.email, 'auto_topup_failed', {'שם': c.name or '', 'סיבה': why or ''})
     except Exception:
         log.exception('auto topup mail failed')
 

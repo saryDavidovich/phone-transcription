@@ -276,6 +276,18 @@ def password_error(pw1, pw2, c=None):
 
 
 # ------------------------------------------------------------------ מיילים
+def send_template(to, key, vars_, blocks=None):
+    """מייל לפי נוסח מדף "נוסחי מיילים" (services/email_templates), במסגרת של מיילי האזור האישי."""
+    import os
+    import sendgrid
+    from sendgrid.helpers.mail import Mail, Email
+    from services import email_templates as ET
+    subject, html = ET.mail(key, vars_, blocks, circles=False)
+    msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
+               to_emails=to, subject=subject, html_content=html)
+    sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(msg)
+
+
 def send_mail(to, subject, title, body_html):
     import os
     import sendgrid

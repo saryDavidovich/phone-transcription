@@ -8,34 +8,21 @@
 import os
 import logging
 import threading
-from html import escape
 
 log = logging.getLogger(__name__)
 
 
-def build_welcome_html(name, phone, balance):
+def welcome_mail(name, phone, balance):
+    """(נושא, HTML) - לפי הנוסח בדף "נוסחי מיילים" (welcome)."""
     from services import email_layout as L
+    from services import email_templates as ET
     first = (name or '').split()[0] if (name or '').strip() else ''
-    greeting = f'שלום {escape(first)},' if first else 'שלום,'
-    from routes.email_inbound import TRANSCRIBE_INBOUND_EMAIL as inbound
-    li = 'style="margin:0 0 8px"'
-    card = (L.title('ברוכים הבאים לתמלול פון')
-            + f'<div style="margin-top:14px;font-size:16px;line-height:1.8;text-align:justify">{greeting}<br>'
-              f'כתובת המייל שלך נשמרה בהצלחה. מעכשיו כל התמלולים והמסמכים יישלחו אליך לכתובת הזו.</div>'
-            + f'<div style="margin-top:16px;background:#f3f8ff;border:1px solid {L.BOX_BORDER};border-radius:12px;'
-              f'padding:14px 18px;font-size:15px;line-height:1.7">'
-              f'<div style="font-weight:bold;color:{L.BLUE};margin-bottom:8px">איך משתמשים</div>'
-              f'<div {li}>&#9679; לתמלול הקלטה - מתקשרים ל-{L.PHONE_NUMBER}, מקליטים, והתמלול מגיע למייל.</div>'
-              f'<div {li}>&#9679; שליחת קבצים במייל - אפשר לשלוח הקלטה לתמלול, או צילום כתב יד לזיהוי, '
-              f'לכתובת <b dir="ltr">{escape(inbound)}</b>, ובשורת הנושא לכתוב את מספר הטלפון שלך '
-              f'(<span dir="ltr">{escape(phone or "")}</span>).</div>'
-              f'<div {li}>&#9679; מסמכים קודמים - בשלוחה 8 אפשר לשמוע אותם ולקבל כל אחד שוב.</div>'
-              f'<div style="margin:0">&#9679; התשלום הוא מהארנק, לפי אורך ההקלטה או הטקסט.</div></div>'
-            + f'<div style="margin-top:16px;font-size:15px;color:{L.SOFT}">היתרה הנוכחית בארנק: '
-              f'<b style="color:{L.INK}">&#8362;{balance:.2f}</b></div>'
-            + L.button(L.topup_url(phone), 'לטעינת הארנק')
-            + L.signature(can_reply=True))
-    return L.wrap(card, phone=phone)
+    return ET.mail('welcome', {'שם': name or '', 'שם_פרטי': first, 'טלפון': phone or '', 'יתרה': ET.money(balance),
+                               'קישור_טעינה': L.topup_url(phone)}, phone=phone, can_reply=True)
+
+
+def build_welcome_html(name, phone, balance):
+    return welcome_mail(name, phone, balance)[1]
 
 
 def send_welcome_email(to, name, phone, balance):
@@ -44,9 +31,9 @@ def send_welcome_email(to, name, phone, balance):
     from routes.email_inbound import _is_system_inbound_address
     if not to or _is_system_inbound_address(to):
         return
+    subject, html = welcome_mail(name, phone, balance)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
-               to_emails=to, subject='ברוכים הבאים לתמלול פון',
-               html_content=build_welcome_html(name, phone, balance))
+               to_emails=to, subject=subject, html_content=html)
     sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(msg)
     log.info(f'welcome email sent to {to} (phone {phone})')
 

@@ -348,16 +348,13 @@ def send_excel_email(to, customer, title, xlsx_bytes, rows_total, rows_new, minu
     else:
         added = f'נוספו {rows_new} שורות' if rows_new != rows_total else f'{rows_total} שורות'
         rows_total_txt = f' · סה"כ בטבלה {rows_total} שורות'
-    card = (L.title(f'שלום {_esc(first)}, הטבלה מוכנה' if first else 'הטבלה מוכנה')
-            + L.meta(f'{_esc(title)} · {added}{rows_total_txt}')
-            + L.text_block('קובץ האקסל מצורף למייל.\n'
-                           'תאים בצהוב - ערך שלא נשמע בבירור, כדאי לבדוק. '
-                           'תאים באדום בהיר - פרט שלא נאמר בהקלטה.\n'
-                           'בלשונית "תמלול ההקלטה" שבקובץ נמצא התמלול המלא.')
-            + L.signature())
-    html = L.wrap(card, phone=getattr(customer, 'phone', None))
+    from services import email_templates as ET
+    subject, html = ET.mail('excel_table', {'שם': getattr(customer, 'name', '') or '', 'שם_פרטי': first,
+                                            'טלפון': getattr(customer, 'phone', '') or '', 'טבלה': title,
+                                            'פרטים': f'{title} · {added}{rows_total_txt}'},
+                            phone=getattr(customer, 'phone', None))
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
-               to_emails=to, subject=f'טבלת אקסל - {title}', html_content=html)
+               to_emails=to, subject=subject, html_content=html)
     msg.attachment = Attachment(
         FileContent(base64.b64encode(xlsx_bytes).decode()),
         FileName(f'{safe_filename(title)}.xlsx'),

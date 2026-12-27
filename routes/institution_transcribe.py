@@ -220,16 +220,15 @@ def _email_pending(institution, record):
     from services import email_layout as L
     name = record.original_filename or 'הקלטה'
     base = os.environ.get('APP_URL', os.environ.get('APP_BASE_URL', '')).rstrip('/')
-    card = (L.title('התמלול מוכן - ממתין לטעינת יתרה')
-            + L.text_block(f'הקובץ "{name}" תומלל ({max(1, round((record.duration_seconds or 0) / 60))} דקות, '
-                           f'עלות ₪{(record.cost or 0):.2f}), אבל יתרת המוסד (₪{(institution.balance or 0):.2f}) לא מספיקה.\n\n'
-                           'מיד אחרי טעינת יתרה בלשונית "הגדרות חיוב" התמלול ישוחרר אוטומטית'
-                           + (' וגם יישלח למייל' if record.send_to else '') + '.')
-            + (L.button(f'{base}/institution/billing', 'לטעינת יתרה') if base else '')
-            + L.signature(can_reply=True))
+    from services import email_templates as ET
+    subject, html = ET.mail('inst_pending', {'מוסד': institution.name or '', 'קובץ': name,
+                                             'דקות': max(1, round((record.duration_seconds or 0) / 60)),
+                                             'עלות': ET.money(record.cost), 'יתרה': ET.money(institution.balance),
+                                             'וגם_למייל': ' וגם יישלח למייל' if record.send_to else '',
+                                             'קישור_טעינה': f'{base}/institution/billing' if base else ''},
+                            circles=False, can_reply=True)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
-               to_emails=to, subject=f'התמלול ממתין לטעינת יתרה: {record.original_filename or "הקלטה"}',
-               html_content=L.wrap(card, show_circles=False))
+               to_emails=to, subject=subject, html_content=html)
     sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(msg)
 
 
@@ -251,13 +250,13 @@ def _email_docx(to, institution, record):
     from services import email_layout as L
     data = upload_docx_bytes(institution, record)
     name = record.original_filename or 'הקלטה'
-    card = (L.title('התמלול מוכן')
-            + L.text_block(f'הקובץ "{name}" תומלל ({"מקצועי" if record.tier == "premium" else "רגיל"}, '
-                           f'{max(1, round((record.duration_seconds or 0) / 60))} דקות). קובץ ה-Word מצורף, '
-                           f'והוא זמין גם בלשונית "יצירת תמלול" באזור המוסד.')
-            + L.signature(can_reply=True))
+    from services import email_templates as ET
+    subject, html = ET.mail('inst_transcript', {'מוסד': institution.name or '', 'קובץ': name,
+                                                'סוג': 'מקצועי' if record.tier == 'premium' else 'רגיל',
+                                                'דקות': max(1, round((record.duration_seconds or 0) / 60))},
+                            circles=False, can_reply=True)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
-               to_emails=to, subject=f'תמלול: {name}', html_content=L.wrap(card, show_circles=False))
+               to_emails=to, subject=subject, html_content=html)
     msg.attachment = Attachment(FileContent(base64.b64encode(data).decode()), FileName(f'תמלול - {name}.docx'),
                                 FileType('application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
                                 Disposition('attachment'))

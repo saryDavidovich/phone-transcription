@@ -955,34 +955,22 @@ def _send_manuscript_email(to_email, customer_name, customer_phone, page_id, ori
     # handleFaxCode). אוכלוסיית משתמשי הפקס היא במפורש מי שאין לו מייל בכלל,
     # ולכן אין טעם/צורך להציע את הערוץ הזה בתוך מייל.
 
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#1d4ed8">כתב יד - {original_filename}</h2>
-<div style="background:#f0fdf4;border-right:4px solid #10b981;padding:16px;margin:16px 0;border-radius:8px">
-<h3 style="margin:0 0 12px;color:#065f46">✍️ טקסט</h3>
-<div style="line-height:1.8;white-space:pre-wrap;text-align:right;direction:rtl">{preview}</div>
-</div>
-<div style="background:#eff6ff;border-right:4px solid #2563eb;padding:16px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 12px;line-height:1.8">ניתן לשלוח קובץ PDF או תמונה להגהה אנושית <a href="{proofing_link}" style="color:#1d4ed8;font-weight:700">בקישור זה</a> במחיר <b>₪{proofing_price:.2f}</b> לכל דקה. את ההגהות יש לכתוב לפי ההוראות המצורפות:</p>
-<p style="text-align:center;margin:0 0 14px"><a href="{proofing_link}" style="background:#2563eb;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:700;display:inline-block">✏️ שליחת קובץ להגהה</a></p>
-<div style="background:#fff;border:1px solid #bfdbfe;border-radius:8px;padding:14px;font-size:14px;line-height:1.8;text-align:right">
-<div style="font-weight:700;font-size:15px;margin-bottom:8px;color:#1e3a8a">כללים לשליחת הגהות</div>
-<p style="margin:0 0 8px"><b>1. לסמן בראש שורה קו –</b><br>בכל מקום שישנו תיקון באותה שורה, לציין עם קו בתחילת השורה מימין. ואם ישנם כמה תיקונים לעשות כמה קווים, שניים או שלושה. (במקרים שאין קו, אין הרבה סיכוי שהמגיה ישים לב שהוספתם נקודה בשורה זו...).</p>
-<p style="margin:0 0 8px"><b>2. מחיקה באמצעות קו חוצה ולא טשטוש</b><br>הקלדן שמכניס את התיקונים מזין לתוכנת חיפוש את המילה השגויה, ומקליד במקומה את המילה הנכונה. ואם עברתם עם עט על כל המילה השגויה כך שאין סיכוי שהקלדן ינחש מה יש מתחת למעטה השחור אז הוא יצטרך "לחפש" בעצמו למה התכוונתם, וזה מכפיל את זמן התיקונים. לכן פשוט תחצו את <s>המילה</s> בקו שתישאר קריאה ויובן שכאן יש שגיאה.</p>
-<p style="margin:0 0 8px"><b>3. הוספת סימונים כגון פסיקים ונקודות</b><br>במקום שהוספתם פסיק או נקודה, חשוב לציין בעזרת עיגול או חץ קטנטן כדי שהקלדן ישים לב למיקום המדוייק. ובמקום שהחלפתם את הנקודה למשל בפסיק, אז לסמן בעיגול את הפסיק ולציין לידו נקודה. כנ"ל לגבי גרשיים / סוגריים / מקף / וכו'.</p>
-<p style="margin:0 0 8px"><b>4. סימנים ברורים לגבי פעולת התיקון</b><br>במקרה וצריך להדגיש, להוסיף רווח, או לרדת שורה, לחבר פיסקאות, יש לציין בבירור את המילים בתוספת סימון המקום, כמו קו תחתון ולכתוב "הדגשה", ואם זה רווח, אז לעשות סוג של קו בין המילים ולציין "רווח/להסיר רווח / קטע חדש / וכו'"</p>
-<p style="margin:0 0 8px"><b>5. לא להוסיף יותר מידי מילים על גבי הטקסט</b><br>במקרה וצריך להוסיף מילים או אותיות, אז לכתוב בכתב ברור מעל המקום הצריך תיקון ולסמן בחץ קטן היכן להכניס את הטקסט, וזה רק במקרה שישנם כמה מילים, אם זו פיסקא שלימה, אז לעשות סימון כגון כוכבית וכדו' למיקום בצידי הדף (בצורה שלא ייקטע בסריקה) ושם לכתוב בצורה קריאה ככל הניתן.</p>
-<p style="margin:0"><b>6. במקרה שהתיקון לא ברור בוודאות</b><br>יש לוודא שהתיקון מובן דיו, שהקלדן ישים לב שהוחלף כאן ה-י' ב-ו' ועדיף גם לכתוב בראש המילה השגויה את המילה המתוקנת, ולא רק לטשטש את האות השגויה ולסמן את האות הנכונה. כגון: "כתובת", אז יש לחצות את המילה בקו, ולכתוב מעליה "כתובות". ותמיד במקרים של שינויים גדולים, כגון החלפת פיסקאות וכדו', יש לכתוב הוראות מפורטות וברורות, ולא להשאיר מקום לניחוש או ראש גדול...</p>
-</div>
-<p style="margin:12px 0 0;font-size:12px;color:#6b7280;text-align:center">הקישור פותח טיוטת מייל מוכנה - רק צריך לצרף את קובץ ה-PDF או התמונה של הדף עם ההגהות, ולשלוח</p>
-</div>'''
+    from html import escape as _esc
+    from services import email_templates as ET
+    subject, html = ET.mail('manuscript_result',
+                            {'שם': customer_name or '', 'טלפון': customer_phone or '', 'קובץ': original_filename or '',
+                             'קישור_הגהה': proofing_link, 'מחיר_הגהה': f'{proofing_price:.2f}'},
+                            {'טקסט': '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;'
+                                     f'line-height:1.8;white-space:pre-wrap;text-align:right;direction:rtl">{_esc(preview)}</div>'},
+                            phone=customer_phone)
 
     sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
     safe_name = os.path.splitext(original_filename)[0][:40] if original_filename else 'כתב_יד'
     message = Mail(
         from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
         to_emails=to_email,
-        subject=f'כתב יד - {original_filename}',
-        html_content=_email_wrap(html, phone=customer_phone),
+        subject=subject,
+        html_content=html,
     )
     message.attachment = Attachment(
         FileContent(docx_b64),
@@ -1026,18 +1014,16 @@ def _send_proofed_manuscript_email(to_email, customer_name, original_filename, f
     from sendgrid.helpers.mail import Mail, Attachment, FileContent, FileName, FileType, Disposition, Email
 
     docx_b64 = base64.b64encode(final_docx_bytes).decode('utf-8')
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#1d4ed8">כתב יד מתוקן - {original_filename}</h2>
-<p style="line-height:1.8">מצורף קובץ ה-Word המעודכן, לאחר עדכון תיקוני ההגהה שנשלחו. תודה!</p>
-</div>'''
+    from services import email_templates as ET
+    subject, html = ET.mail('manuscript_proofed', {'שם': customer_name or '', 'קובץ': original_filename or ''})
 
     sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
     safe_name = os.path.splitext(original_filename)[0][:40] if original_filename else 'כתב_יד'
     message = Mail(
         from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
         to_emails=to_email,
-        subject=f'כתב יד מתוקן - {original_filename}',
-        html_content=_email_wrap(html, phone=None),
+        subject=subject,
+        html_content=html,
     )
     message.attachment = Attachment(
         FileContent(docx_b64),
@@ -1994,52 +1980,22 @@ def _send_manuscript_held_email(page, customer, billing_account, cost, not_start
                     f'border-radius:8px;font-weight:700;display:inline-block">💳 לטעינת יתרה בכרטיס אשראי</a></p>')
         return ''
 
-    def build_not_started(kind, topup_phone):
-        if kind == 'student':
-            subject = 'תמלול פון - הקובץ שלך ממתין, יש לפנות למוסד להוספת יתרה'
-            body = (f'<p>שלום,</p><p>קיבלנו את הקובץ <b>{fname}</b>, אך <b>אין לך מספיק יתרה</b> '
-                    f'ולכן <b>העיבוד טרם התחיל</b>.</p>{amounts}'
-                    f'<p><b>עליך לפנות להנהלת המוסד{(" (" + inst_name + ")") if inst_name else ""} ולבקש שיוסיפו לך יתרה.</b> '
-                    f'הודענו להנהלת המוסד על כך. לאחר הוספת היתרה הקובץ ייכנס לעיבוד וימסר אליך - אין צורך לפנות אלינו.</p>'
-                    + (f'<p><b>או שאפשר לטעון יתרה בעצמך:</b></p>{link_html(topup_phone)}{phone_howto}' if topup_phone else ''))
-        elif kind == 'manager':
-            subject = f'תמלול פון - התלמיד {student_name} שלח קובץ, נדרשת הוספת יתרה'
-            body = (f'<p>שלום,</p><p>התלמיד/ה <b>{student_name}</b> שלח/ה את הקובץ <b>{fname}</b>. '
-                    f'<b>ליתרה של התלמיד אין מספיק</b> ולכן <b>העיבוד טרם התחיל</b>.</p>{amounts}'
-                    f'<p><b>כדי שהקובץ ייכנס לעיבוד, יש להוסיף ליתרת התלמיד</b> דרך אזור המוסד באתר (לשונית התלמידים, שדה הסכום ליד התלמיד).</p>')
-        else:
-            subject = 'תמלול פון - הקובץ שלכם ממתין, נדרשת טעינת יתרה'
-            body = (f'<p>שלום,</p><p>קיבלנו את הקובץ <b>{fname}</b>, אך <b>היתרה בארנק אינה מספיקה</b> '
-                    f'ולכן <b>העיבוד טרם התחיל</b>.</p>{amounts}'
-                    f'<p><b>מיד אחרי טעינת היתרה הקובץ ייכנס לעיבוד</b> (לפי סדר הגעתו) והמסמך המוכן יישלח אליכם - אין צורך לפנות אלינו שוב.</p>'
-                    f'{link_html(topup_phone)}{phone_howto}')
-        html = f'<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827"><h2 style="color:#1d4ed8">נדרשת טעינת יתרה</h2>{body}{footer}</div>'
-        return subject, html
+    # הנוסחים - בדף "נוסחי מיילים" (services/email_templates, manuscript_wait_* / manuscript_held_*)
+    from services import email_templates as ET
+    raw_fname = page.original_filename or 'כתב יד'
+    raw_student = customer.display_name if customer else ''
+    raw_inst = customer.institution.name if (customer and customer.institution) else ''
 
     def build(kind, topup_phone):
-        if not_started:
-            return build_not_started(kind, topup_phone)
-        if kind == 'student':
-            subject = 'תמלול פון - הכתב יד שלך מוכן, יש לפנות למוסד להוספת יתרה'
-            body = (f'<p>שלום,</p><p>ההקראה של <b>{fname}</b> הושלמה ומוכנה למשלוח, אך <b>אין לך מספיק יתרה</b> '
-                    f'ולכן היא הושהתה.</p>{amounts}'
-                    f'<p><b>עליך לפנות להנהלת המוסד{(" (" + inst_name + ")") if inst_name else ""} ולבקש שיוסיפו לך יתרה.</b> '
-                    f'הודענו להנהלת המוסד על כך. מיד כשהיתרה תתווסף, המסמך יישלח אליך אוטומטית - אין צורך לפנות אלינו.</p>'
-                    + (f'<p><b>או שאפשר לטעון יתרה בעצמך:</b></p>{link_html(topup_phone)}{phone_howto}' if topup_phone else ''))
-        elif kind == 'manager':
-            subject = f'תמלול פון - לתלמיד {student_name} ממתין מסמך, נדרשת הוספת יתרה'
-            body = (f'<p>שלום,</p><p>התלמיד/ה <b>{student_name}</b> שלח/ה את הקובץ <b>{fname}</b>. ההקראה הושלמה אך '
-                    f'<b>ליתרה של התלמיד אין מספיק</b> ולכן המסמך הושהה.</p>{amounts}'
-                    f'<p><b>כדי שהמסמך יישלח, יש להוסיף ליתרת התלמיד</b> דרך אזור המוסד באתר (לשונית התלמידים, שדה הסכום ליד התלמיד). '
-                    f'מיד לאחר הוספת היתרה המסמך יישלח לתלמיד אוטומטית.</p>')
+        key = ('manuscript_wait_' if not_started else 'manuscript_held_') + {'student': 'student', 'manager': 'manager'}.get(kind, 'customer')
+        if kind == 'manager':
+            topup = ''
+        elif kind == 'student':
+            topup = (f'<p><b>או שאפשר לטעון יתרה בעצמך:</b></p>{link_html(topup_phone)}{phone_howto}' if topup_phone else '')
         else:
-            subject = 'תמלול פון - הכתב יד מוכן, נדרשת טעינת יתרה'
-            body = (f'<p>שלום,</p><p>ההקראה של <b>{fname}</b> הושלמה ומוכנה למשלוח, אך <b>היתרה בארנק אינה מספיקה</b> '
-                    f'ולכן היא הושהתה.</p>{amounts}'
-                    f'<p><b>מיד אחרי הטעינה המסמך יישלח אליכם אוטומטית</b> - אין צורך לפנות אלינו שוב.</p>'
-                    f'{link_html(topup_phone)}{phone_howto}')
-        html = f'<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827"><h2 style="color:#1d4ed8">הקראת כתב יד מוכנה</h2>{body}{footer}</div>'
-        return subject, html
+            topup = f'{link_html(topup_phone)}{phone_howto}'
+        return ET.mail(key, {'קובץ': raw_fname, 'תלמיד': raw_student, 'מוסד': raw_inst, 'יתרה': ET.money(balance),
+                             'עלות': ET.money(cost)}, {'סכומים': amounts, 'טעינה': topup}, phone=topup_phone)
 
     sent_to = []
     for addr, kind, topup_phone in recipients:
@@ -2050,7 +2006,7 @@ def _send_manuscript_held_email(page, customer, billing_account, cost, not_start
             subject, html = build(kind, topup_phone)
             sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
             sg.send(Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
-                         to_emails=addr, subject=subject, html_content=_email_wrap(html, phone=topup_phone)))
+                         to_emails=addr, subject=subject, html_content=html))
             sent_to.append(addr)
             log.info(f"manuscript held email ({kind}) sent to {addr} (page={page.id})")
         except Exception as e:

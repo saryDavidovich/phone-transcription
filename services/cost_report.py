@@ -190,17 +190,13 @@ def send_email(to, customer, xlsx, totals, period):
         raise ValueError('לא שולחים לכתובת המערכת')
     import sendgrid
     from sendgrid.helpers.mail import Mail, Attachment, FileContent, FileName, FileType, Disposition, Email
-    first = (customer.name or '').split()[0] if customer.name else ''
-    body = (f'מצורף דוח העלויות שלך לתקופה {period}.\n\n'
-            f'טעינות: ₪{totals["loads"]:.2f}\n'
-            f'חיובים: ₪{abs(totals["usage"]):.2f}\n'
-            f'יתרה נוכחית: ₪{(customer.balance or 0):.2f}\n\n'
-            'בקובץ המצורף - סיכום לפי סוג שירות ופירוט מלא של כל התנועות.')
-    card = (L.title(f'שלום {_esc(first)}, דוח העלויות שלך' if first else 'דוח העלויות שלך')
-            + L.meta(_esc(period)) + L.text_block(body) + L.signature(can_reply=True))
-    html = L.wrap(card, phone=customer.phone)
+    from services import email_templates as ET
+    subject, html = ET.mail('cost_report', {'שם': customer.name or '', 'שם_פרטי': ET.first_name(customer),
+                                            'טלפון': customer.phone or '', 'תקופה': period,
+                                            'טעינות': ET.money(totals["loads"]), 'חיובים': ET.money(abs(totals["usage"])),
+                                            'יתרה': ET.money(customer.balance)}, phone=customer.phone, can_reply=True)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
-               to_emails=to, subject=f'תמלול פון - דוח עלויות {period}', html_content=html)
+               to_emails=to, subject=subject, html_content=html)
     msg.attachment = Attachment(FileContent(base64.b64encode(xlsx).decode()), FileName(filename(customer)),
                                 FileType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
                                 Disposition('attachment'))

@@ -233,21 +233,17 @@ def _send_login_code_email(inst, code):
     from services.email_layout import wrap_existing
     from sendgrid.helpers.mail import Mail, Email
 
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#10b981">קוד כניסה זמני חדש</h2>
-<p style="line-height:1.8">שלום {inst.name},</p>
-<p style="line-height:1.8">התקבלה בקשה לאיפוס הגישה לחשבון המוסד שלכם במערכת התמלול. הקוד הזמני החדש שלכם הוא:</p>
-<div style="background:#f4f6fb;border-radius:10px;padding:16px;text-align:center;font-size:26px;font-weight:700;letter-spacing:2px;margin:16px 0">{code}</div>
-<p style="line-height:1.8">היכנסו עם המייל/טלפון שלכם והקוד הזה, ותתבקשו להגדיר סיסמה קבועה חדשה.</p>
-<p style="color:#6b7280;font-size:13px;line-height:1.6">אם לא ביקשתם זאת, ניתן להתעלם מהודעה זו.</p>
-</div>'''
+    from services import email_templates as ET
+    from services.customer_auth import code_block
+    subject, html = ET.mail('inst_login_code', {'מוסד': inst.name or '', 'קוד': code}, {'קוד_גדול': code_block(code)},
+                            circles=False)
 
     sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
     message = Mail(
         from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
         to_emails=inst.email,
-        subject='קוד כניסה זמני חדש - מערכת תמלול',
-        html_content=wrap_existing(html, show_circles=False),
+        subject=subject,
+        html_content=html,
     )
     sg.send(message)
 

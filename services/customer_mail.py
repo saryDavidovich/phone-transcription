@@ -220,21 +220,20 @@ def _recording_wav_seconds(rec_url):
         return None
 
 
-def outgoing_html(name, phone, transcript, listen_url):
+def outgoing_mail(name, phone, transcript, listen_url, ref=''):
+    """(נושא, HTML) של הודעה קולית לאיש קשר - לפי הנוסח בדף "נוסחי מיילים" (contact_outgoing)."""
     from html import escape
+    from services import email_templates as ET
     paras = ''.join(f'<p style="margin:0 0 10px">{escape(p)}</p>'
                     for p in (transcript or '').split('\n') if p.strip())
-    listen = (f'<p style="margin:18px 0"><a href="{escape(listen_url)}" style="background:#2563eb;color:#fff;'
-              f'text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:700;display:inline-block">'
-              f'🎧 להאזנה להודעה המקורית</a></p>') if listen_url else ''
-    return f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#111827;line-height:1.8">
-<p style="color:#6b7280;font-size:14px;margin:0 0 4px">הודעה קולית שהוקלטה בטלפון ותומללה</p>
-<h2 style="margin:0 0 14px;color:#1d4ed8">הודעה מאת {escape(name)}</h2>
-<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:16px;font-size:16px">{paras or '(לא זוהה טקסט בהקלטה)'}</div>
-{listen}
-<p style="color:#374151;font-size:14px">אפשר להשיב למייל הזה - התשובה תגיע אל {escape(name)} ותוקרא לו בטלפון.</p>
-<p style="color:#9ca3af;font-size:12px;margin-top:20px">נשלח באמצעות מערכת תמלול פון 03-3131795 · התמלול אוטומטי וייתכנו בו טעויות</p>
-</div>'''
+    box = ('<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:16px;font-size:16px;margin-top:12px">'
+           f'{paras or "(לא זוהה טקסט בהקלטה)"}</div>')
+    return ET.mail('contact_outgoing', {'שולח': name, 'מספר_הודעה': ref, 'קישור_האזנה': listen_url or ''},
+                   {'תוכן': box}, circles=False)
+
+
+def outgoing_html(name, phone, transcript, listen_url):
+    return outgoing_mail(name, phone, transcript, listen_url)[1]
 
 
 def send_from_phone(phone, rec_url, call_id, contact_id=None, email=None, reply_id=None):
@@ -347,7 +346,8 @@ def _process(app, out_id):
             name = sender_name(customer)
             # מענה לתגובה: אותו נושא ("Re: ...") + In-Reply-To/References לתגובה שהתקבלה - כדי
             # שאצל הנמען (Gmail וכו') זה ימשיך את אותה התכתבות ולא יפתח שרשור חדש
-            subject = f'הודעה מאת {name} (מס׳ {out.thread_ref or out.ref})'
+            subject, body_html = outgoing_mail(name, customer.phone, text, recording_download_url(rec.id),
+                                               out.thread_ref or out.ref)
             headers = {}
             if out.in_reply_to_id:
                 from models import EmailReply
@@ -355,8 +355,7 @@ def _process(app, out_id):
                 subject = 'Re: ' + subject
                 if rep and rep.message_id:
                     headers = {'In-Reply-To': rep.message_id, 'References': rep.message_id}
-            _send(out.to_email, subject,
-                  outgoing_html(name, customer.phone, text, recording_download_url(rec.id)),
+            _send(out.to_email, subject, body_html,
                   from_name=f'{name} (דרך תמלול פון)', reply_to=TRANSCRIBE_INBOUND_EMAIL, headers=headers)
             out.transcript = text
             out.status = 'sent'
@@ -530,19 +529,11 @@ def send_contacts_summary(customer, to_email, added=None, errors=None, removed=N
         note += f'<p style="color:#047857">נמחקו: {escape(", ".join(removed))}</p>'
     if errors:
         note += f'<p style="color:#b91c1c">לא בוצע: {escape(", ".join(errors))}</p>'
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto;line-height:1.8">
-<h2 style="color:#1d4ed8">אנשי הקשר שלכם לשליחת מיילים מהטלפון</h2>{note}
-<ol style="padding-right:20px">{rows or '<li>עדיין אין אנשי קשר</li>'}</ol>
-<div style="background:#eff6ff;border-right:4px solid #3b82f6;padding:12px 14px;border-radius:8px;font-size:14px;color:#1f2937">
-<b>איך מעדכנים במייל:</b> שולחים מייל לכתובת המערכת מהמייל הרשום שלכם. בשורת הנושא - <b>מספר הטלפון שלכם ואחריו המילים אנשי קשר</b>
-(למשל: <span dir="rtl" style="white-space:nowrap">{customer.phone} אנשי קשר</span>), בדיוק כמו בשליחת קובץ לתמלול. בגוף המייל שורה לכל פעולה:<br>
-• להוספה: שם, מקף וכתובת - למשל <span dir="rtl">משה כהן - moshe@gmail.com</span><br>
-• למחיקה: המילה מחק ואחריה הכתובת או השם - למשל <span dir="rtl">מחק - moshe@gmail.com</span><br>
-<a href="{contacts_mailto(customer.phone)}" style="display:inline-block;margin:10px 0 6px;background:#2563eb;color:#fff;text-decoration:none;padding:9px 20px;border-radius:8px;font-weight:700">✉️ לטיוטה מוכנה</a><br>
-אפשר גם בטלפון: שלוחה 1, אחר כך 6 ואז 3 - הוספה, שינוי שם או כתובת, ומחיקה.</div>
-<p style="color:#6b7280;font-size:13px">מערכת תמלול פון 03-3131795</p></div>'''
+    from services import email_templates as ET
+    subject, html = ET.mail('contacts_summary', {'טלפון': customer.phone or '', 'קישור_טיוטה': contacts_mailto(customer.phone)},
+                            {'שינויים': note, 'רשימה': f'<ol style="padding-right:20px;line-height:1.8">{rows or "<li>עדיין אין אנשי קשר</li>"}</ol>'},
+                            phone=customer.phone)
     try:
-        from services.email_layout import wrap_existing
-        _send(to_email, 'תמלול פון - אנשי הקשר שלכם', wrap_existing(html, phone=customer.phone))
+        _send(to_email, subject, html)
     except Exception as e:
         log.error(f'email_out: שליחת רשימת אנשי הקשר נכשלה: {e}')

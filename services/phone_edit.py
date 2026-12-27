@@ -316,15 +316,12 @@ def send_instructions_email(customer):
         return {'ok': False, 'error': 'no_email'}
     rows = ''.join(f'<tr><td style="padding:7px 10px;border-bottom:1px solid #e3ecf7;font-weight:bold;white-space:nowrap">{k}</td>'
                    f'<td style="padding:7px 10px;border-bottom:1px solid #e3ecf7">{v}</td></tr>' for k, v in EDIT_KEYS_HE)
-    card = (L.title('הוראות - הקלטה עם עריכה')
-            + L.text_block('בשלוחה 1 הקישו 4. מקליטים כרגיל, ותוך כדי ההקלטה מוסיפים עיצוב: מקישים סולמית ומיד אחריה ספרה, '
-                           'וההקלטה ממשיכה לבד. בסיום מקבלים קובץ Word מעוצב במייל (או בפקס).')
-            + f'<table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0">{rows}</table>'
-            + L.text_block('טיפ: את הספרה מקישים מיד אחרי הסולמית (תוך שתי שניות). אם עברו שתי שניות - נפתח תפריט ההשהיה, '
-                           'ומשם אפשר להמשיך להקליט, לשמוע את המקשים או לסיים.')
-            + L.signature(can_reply=True))
+    from services import email_templates as ET
+    subject, html = ET.mail('phone_edit_instructions', {'שם': customer.name or '', 'טלפון': customer.phone or ''},
+                            {'טבלת_מקשים': f'<table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0">{rows}</table>'},
+                            phone=customer.phone, can_reply=True)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
-               to_emails=to, subject='הוראות - הקלטה עם עריכה', html_content=L.wrap(card, phone=customer.phone))
+               to_emails=to, subject=subject, html_content=html)
     sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(msg)
     log.info(f'phone_edit: נשלחו הוראות במייל ללקוח {customer.id}')
     return {'ok': True}
@@ -337,15 +334,14 @@ def _send_email(to, customer, docx_bytes, text, rec_link=None):
     if not to:
         raise RuntimeError('אין כתובת מייל ללקוח')
     from services import email_layout as L
-    card = (L.title(f'שלום {escape((customer.name or "").split()[0])}, התמלול מוכן' if customer.name else 'התמלול מוכן')
-            + L.meta('הקלטה עם עריכה'))
-    card += L.attachment_box('תמלול_עם_עריכה.docx', 'התמלול המעוצב מצורף כקובץ Word')
-    if rec_link:
-        card += L.recording_button(rec_link)
-    card += L.transcript_box(text)
-    html = L.document(L.wrap(card, phone=customer.phone))
+    from services import email_templates as ET
+    subject, html = ET.mail('phone_edit_result',
+                            {'שם': customer.name or '', 'שם_פרטי': ET.first_name(customer), 'טלפון': customer.phone or ''},
+                            {'קובץ_וורד': L.attachment_box('תמלול_עם_עריכה.docx', 'התמלול המעוצב מצורף כקובץ Word'),
+                             'כפתור_הקלטה': L.recording_button(rec_link) if rec_link else '',
+                             'תמלול': L.transcript_box(text)}, phone=customer.phone, document=True)
     msg = Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
-               to_emails=to, subject='תמלול - הקלטה עם עריכה', html_content=html)
+               to_emails=to, subject=subject, html_content=html)
     msg.attachment = Attachment(FileContent(base64.b64encode(docx_bytes).decode()), FileName('תמלול_עם_עריכה.docx'),
                                 FileType('application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
                                 Disposition('attachment'))

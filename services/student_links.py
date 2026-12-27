@@ -75,28 +75,34 @@ def _send_mail(to, subject, html):
         return False
 
 
+def _send_html(to, subject, html):
+    """כמו _send_mail, ל-HTML שכבר במסגרת (מהנוסחים בדף "נוסחי מיילים")."""
+    from routes.email_inbound import _is_system_inbound_address
+    if not to or _is_system_inbound_address(to):
+        return False
+    try:
+        import sendgrid
+        from sendgrid.helpers.mail import Mail, Email
+        sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY')).send(
+            Mail(from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
+                 to_emails=to, subject=subject, html_content=html))
+        return True
+    except Exception as e:
+        log.error(f'student link mail error to {to}: {e}')
+        return False
+
+
 def send_link_email(req):
     """מייל אישור ללקוח. מחזיר True אם נשלח."""
     customer, inst = req.customer, req.institution
     to = (customer.email or '').strip()
     if not to:
         return False
-    iname = escape(inst.name or 'מוסד')
-    bal = float(customer.balance or 0)
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827">
-<h2 style="color:#1d4ed8">בקשה לצירופך כתלמיד של {iname}</h2>
-<p>שלום{(" " + escape(customer.name)) if customer.name else ""},</p>
-<p>המוסד <b>{iname}</b> מבקש לצרף אותך כתלמיד שלו במערכת תמלול פון (המספר {escape(customer.phone or "")}).</p>
-<p><b>מה זה אומר:</b></p>
-<ul>
-<li>המוסד יוכל להוסיף לך יתרה, להגביל את השימוש שלך, ולראות את הפעילות שלך כתלמיד (תמלולים, קבצים ותנועות יתרה).</li>
-<li>היתרה שיש לך היום (₪{bal:.2f}) נשארת <b>שלך</b> - המוסד לא יוכל להוריד אותה.</li>
-<li>היסטוריית השימוש שלך נשמרת.</li>
-</ul>
-<p style="text-align:center;margin:20px 0"><a href="{link_url(req)}" style="background:#2563eb;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700;display:inline-block">לצפייה ואישור או דחייה</a></p>
-<p style="color:#6b7280;font-size:13px">אם לא ביקשת זאת או אינך מכיר את המוסד - פשוט דחה או התעלם מההודעה, ושום דבר לא ישתנה. הקישור תקף {LINK_TTL_DAYS} ימים.<br>מערכת תמלול פון 03-3131795</p>
-</div>'''
-    ok = _send_mail(to, f'בקשה לצירופך כתלמיד של {inst.name} - תמלול פון', html)
+    from services import email_templates as ET
+    subject, html = ET.mail('student_link_request', {'שם': customer.name or '', 'טלפון': customer.phone or '',
+                                                     'מוסד': inst.name or 'מוסד', 'יתרה': ET.money(customer.balance),
+                                                     'קישור': link_url(req), 'ימים': LINK_TTL_DAYS})
+    ok = _send_html(to, subject, html)
     if ok:
         req.sent_to = to
         db.session.commit()
@@ -145,13 +151,11 @@ def request_link(inst, customer, display_name=None):
 def _notify_institution(req, approved, by_admin=False):
     inst, customer = req.institution, req.customer
     to = (inst.notify_email or inst.email or '').strip()
-    who = escape(req.display_name or customer.name or customer.phone or '')
-    if approved:
-        subject, line = f'{who} אישר/ה את הצטרפותו כתלמיד', f'הלקוח <b>{who}</b> אישר את הצירוף ומופיע עכשיו ברשימת התלמידים שלכם.'
-    else:
-        subject, line = f'{who} דחה/תה את בקשת השיוך', f'הלקוח <b>{who}</b> דחה את בקשת השיוך כתלמיד.'
-    _send_mail(to, subject + ' - תמלול פון',
-               f'<div dir="rtl" style="font-family:Arial,sans-serif"><p>{line}</p><p style="color:#6b7280;font-size:13px">מערכת תמלול פון</p></div>')
+    from services import email_templates as ET
+    who = req.display_name or customer.name or customer.phone or ''
+    subject, html = ET.mail('student_link_approved' if approved else 'student_link_declined',
+                            {'מוסד': inst.name or '', 'תלמיד': who}, circles=False)
+    _send_html(to, subject, html)
 
 
 def approve_link(req, by_admin=False):

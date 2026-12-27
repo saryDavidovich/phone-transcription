@@ -1520,17 +1520,14 @@ def _send_ocr_result_email(to, original_filename, ocr_text, char_count, cost):
 
         title = f'זיהוי כתב יד - {original_filename}'
 
+        from services import email_templates as ET
         if not ocr_text:
-            html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#dc2626">שגיאה בזיהוי כתב יד</h2>
-<p>לא הצלחנו לזהות את הטקסט מהקובץ <b>{original_filename}</b>.<br>
-אנא ודאו שהתמונה ברורה ונסו שנית.</p>
-</div>'''
+            subject, html = ET.mail('ocr_error', {'קובץ': original_filename or ''})
             message = Mail(
                 from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
                 to_emails=to,
-                subject=f'שגיאה בזיהוי כתב יד - {original_filename}',
-                html_content=_email_wrap(html, phone=None)
+                subject=subject,
+                html_content=html
             )
             sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
             sg.send(message)
@@ -1545,22 +1542,19 @@ def _send_ocr_result_email(to, original_filename, ocr_text, char_count, cost):
         )
         word_b64 = base64.b64encode(word_bytes).decode('utf-8')
 
-        html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#1d4ed8">זיהוי כתב יד - {original_filename}</h2>
-<p style="color:#6b7280">תווים שזוהו: <b>{char_count}</b> | עלות: <b>₪{cost}</b></p>
-<div style="background:#f0fdf4;border-right:4px solid #10b981;padding:16px;margin:16px 0;border-radius:8px">
-<h3 style="margin:0 0 12px;color:#065f46">✍️ טקסט מזוהה</h3>
-<div style="line-height:1.8;white-space:pre-wrap;text-align:justify;text-justify:inter-word;direction:rtl">{ocr_text}</div>
-</div>
-</div>'''
+        from html import escape as _esc
+        subject, html = ET.mail('ocr_result', {'קובץ': original_filename or '', 'תווים': f'{char_count}', 'עלות': cost},
+                                {'טקסט': '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;'
+                                         'line-height:1.8;white-space:pre-wrap;text-align:justify;text-justify:inter-word;direction:rtl">'
+                                         f'{_esc(ocr_text)}</div>'})
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         safe_name = os.path.splitext(original_filename)[0][:40] if original_filename else 'ocr'
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
             to_emails=to,
-            subject=f'זיהוי כתב יד - {original_filename}',
-            html_content=_email_wrap(html, phone=None)
+            subject=subject,
+            html_content=html
         )
         message.attachment = Attachment(
             FileContent(word_b64),
@@ -1587,31 +1581,15 @@ def _send_ocr_insufficient_balance_email(to_email, cost, balance):
         import sendgrid
         from sendgrid.helpers.mail import Mail, Email
 
-        balance_str = f"\u20aa{balance:.2f}"
-        cost_str = f"\u20aa{cost:.2f}"
-
-        html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827">
-<h2 style="color:#dc2626">לא ניתן היה להשלים את זיהוי כתב היד</h2>
-<p>שלום,</p>
-<p>התקבל קובץ לזיהוי כתב יד.</p>
-<div style="background:#fef2f2;border-right:4px solid #ef4444;padding:14px;margin:14px 0;border-radius:8px">
-<p style="margin:0;font-weight:700;color:#991b1b">היתרה בארנק אינה מספיקה לזיהוי זה</p>
-<p style="margin:8px 0 0;color:#111827">
-יתרה נוכחית: <b>{balance_str}</b><br>
-עלות הזיהוי: <b>{cost_str}</b>
-</p>
-</div>
-<p>הקובץ <b>נשמר במערכת ל-72 שעות</b>.<br>
-אם תטעין את הארנק תוך 72 שעות, זיהוי כתב היד יבוצע/יישלח אליך אוטומטית.</p>
-<p style="color:#6b7280;font-size:14px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+        from services import email_templates as ET
+        subject, html = ET.mail('ocr_no_balance', {'יתרה': ET.money(balance), 'עלות': ET.money(cost)})
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', ''), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - יתרה אינה מספיקה לזיהוי כתב היד',
-            html_content=_email_wrap(html, phone=None)
+            subject=subject,
+            html_content=html
         )
         sg.send(message)
         log.info(f"OCR insufficient balance email sent to {to_email}")
@@ -2337,54 +2315,6 @@ def serve_email_recording(filename):
     return send_from_directory(RECORDINGS_EMAIL_DIR, filename)
 
 
-_GUIDANCE_MESSAGES = {
-    'not_registered': lambda phone: f'''
-לא נמצא לקוח רשום עם מספר הטלפון <b>{phone}</b> במערכת תמלול פון.<br><br>
-כדי להשתמש בשירות תמלול דרך המייל, יש להירשם תחילה במערכת:<br>
-התקשרו למספר המערכת <b>מהטלפון שאת/ה רוצה לשייך לחיוב</b>, ועקבו אחרי ההנחיות
-הקוליות לעדכון כתובת מייל וטעינת ארנק.<br><br>
-לאחר ההרשמה ועדכון המייל, ניתן לשלוח מייל עם קובץ הקלטה ולקבל את התמלול חזרה
-לאותה כתובת מייל.
-''',
-    'blocked': lambda phone: f'''
-חשבון הלקוח עם מספר הטלפון <b>{phone}</b> חסום במערכת.<br><br>
-לפרטים יש לפנות לשירות הלקוחות.
-''',
-    'email_mismatch': lambda phone: f'''
-כתובת המייל ששלחה את ההקלטה הזו אינה תואמת לכתובת המייל הרשומה למספר
-הטלפון <b>{phone}</b> במערכת.<br><br>
-תמלול דרך מייל מתאפשר רק מכתובת המייל המעודכנת ברישום אותו מספר טלפון.
-אם זו לא כתובת המייל המעודכנת שלך - התקשרו למערכת מהטלפון הרלוונטי ועדכנו
-את כתובת המייל בתפריט "עדכון פרטים".
-''',
-    'low_balance': lambda phone: f'''
-היתרה במערכת תמלול פון למספר הטלפון <b>{phone}</b> אינה מספיקה לביצוע תמלול.<br><br>
-כדי לטעון את הארנק, התקשרו למספר המערכת מהטלפון הזה ועקבו אחרי ההנחיות הקוליות
-לטעינת ארנק.<br><br>
-לאחר הטעינה ניתן לשלוח מחדש מייל עם קובץ ההקלטה.
-''',
-    'no_attachment': lambda phone: f'''
-לא נמצא קובץ הקלטת אודיו מצורף למייל שנשלח עם הנושא <b>{phone}</b>.<br><br>
-יש לצרף את קובץ ההקלטה למייל, או לשלוח קישור Google Drive לקובץ משותף.<br><br>
-אם הקבצים גדולים מ-20MB בסך הכל, שלחו אותם דרך ג'מבו מייל (jumbomail.me) לכתובת המערכת עם אותה שורת נושא,
-או העלו אותם ל-Google Drive, שתפו ("כל מי שיש לו קישור יכול לצפות"), ושלחו את הקישורים בגוף המייל (ללא קובץ מצורף).
-''',
-    'contacts_no_phone': lambda phone: f'''
-לעדכון אנשי הקשר במייל צריך לכתוב בשורת הנושא את <b>מספר הטלפון שלכם ואחריו המילים אנשי קשר</b>
-(למשל: 0501234567 אנשי קשר), בדיוק כמו בשליחת קובץ לתמלול.{f'<br><br>המספר <b>{phone}</b> לא רשום במערכת.' if phone else ''}<br><br>
-בגוף המייל שורה לכל פעולה: להוספה - שם, מקף וכתובת (משה כהן - moshe@gmail.com); למחיקה - מחק ואחריו הכתובת.
-''',
-    'gdrive_download_failed': lambda phone: f'''
-לא הצלחנו להוריד את הקובץ מהקישור Google Drive שנשלח במייל עם הנושא <b>{phone}</b>.<br><br>
-אנא ודאו שהקובץ ב-Google Drive משותף כ-<b>"כל מי שיש לו קישור יכול לצפות"</b> ונסו שוב.<br><br>
-<b>כיצד לשתף ב-Google Drive:</b><br>
-1. לחצו על הקובץ ב-Drive → שתף → שנה ל"כל אחד עם הקישור"<br>
-2. העתיקו את הקישור ושלחו אותו בגוף המייל<br>
-3. שורת הנושא: <b>{phone}</b> (כרגיל)
-''',
-}
-
-
 def _send_guidance_email(to_email, reason, phone=''):
     if not to_email:
         log.warning(f"_send_guidance_email: אין כתובת מייל לשלוח אליה (reason={reason}, phone={phone})")
@@ -2394,16 +2324,14 @@ def _send_guidance_email(to_email, reason, phone=''):
         log.error(f"email-inbound: חסימת שליחת מייל הכוונה לכתובת המערכת עצמה ({to_email}, reason={reason}) - מניעת לולאה")
         return
 
-    body_fn = _GUIDANCE_MESSAGES.get(reason)
-    body_html = body_fn(phone) if body_fn else 'אירעה שגיאה בעיבוד הבקשה.'
-
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-<h2 style="color:#b91c1c">לא ניתן היה לעבד את הבקשה</h2>
-<div style="background:#fef2f2;border-right:4px solid #ef4444;padding:16px;margin:16px 0;border-radius:8px;line-height:1.8">
-{body_html}
-</div>
-<p style="color:#6b7280;font-size:13px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+    # הנוסח - בדף "נוסחי מיילים" (services/email_templates, guide_*)
+    from services import email_templates as ET
+    tkey = {'gdrive_download_failed': 'guide_gdrive_failed'}.get(reason, f'guide_{reason}')
+    if tkey in ET.TEMPLATES:
+        subject, html = ET.mail(tkey, {'טלפון': phone or ''}, phone=phone)
+    else:
+        subject = 'תמלול פון - לא ניתן לעבד את הבקשה'
+        html = _email_wrap('<h2 style="color:#b91c1c">לא ניתן היה לעבד את הבקשה</h2><p>אירעה שגיאה בעיבוד הבקשה.</p>', phone=phone)
 
     try:
         import sendgrid
@@ -2413,8 +2341,8 @@ def _send_guidance_email(to_email, reason, phone=''):
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - לא ניתן לעבד את הבקשה',
-            html_content=_email_wrap(html, phone=phone),
+            subject=subject,
+            html_content=html,
         )
         sg.send(message)
         log.info(f"Guidance email sent to {to_email} (reason: {reason})")
@@ -2422,24 +2350,16 @@ def _send_guidance_email(to_email, reason, phone=''):
         log.error(f"Failed to send guidance email to {to_email}: {e}")
 
 
-def maintenance_delay_html(phone, file_names):
-    """מייל הרגעה ללקוח ששלח קבצים בזמן מצב תחזוקה: הקבצים התקבלו, התוצאה תתעכב בכמה דקות."""
+def maintenance_delay_mail(phone, file_names):
+    """(נושא, HTML) - לפי הנוסח בדף "נוסחי מיילים" (files_delayed)."""
     from html import escape
+    from services import email_templates as ET
     items = ''.join(f'<li style="margin:2px 0">{escape(n or "")}</li>' for n in file_names[:20])
     more = f'<li>ועוד {len(file_names) - 20} קבצים</li>' if len(file_names) > 20 else ''
     files_word = 'הקובץ שלכם התקבל' if len(file_names) == 1 else f'{len(file_names)} הקבצים שלכם התקבלו'
-    return f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#111827">
-<h2 style="color:#1d4ed8;margin-bottom:6px">{files_word} ✅</h2>
-<div style="background:#eff6ff;border-right:4px solid #3b82f6;padding:16px;margin:16px 0;border-radius:8px;line-height:1.9;font-size:15px">
-המערכת עוברת כרגע <b>שדרוג קצר</b>, ולכן התוצאה תגיע אליכם <b>באיחור של מספר דקות</b>.<br>
-אין צורך לעשות דבר ואין צורך לשלוח שוב - הקבצים שמורים אצלנו ויטופלו אוטומטית מיד בסיום השדרוג,
-והתוצאה תישלח למייל כרגיל.
-</div>
-<p style="margin:0 0 4px;font-weight:700">הקבצים שהתקבלו:</p>
-<ul style="margin:0 0 16px;padding-right:20px;line-height:1.7;font-size:14px">{items}{more}</ul>
-<p style="line-height:1.8">תודה על הסבלנות 🙏</p>
-<p style="color:#6b7280;font-size:13px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+    return ET.mail('files_delayed', {'טלפון': phone or '', 'התקבלו': files_word},
+                   {'רשימת_קבצים': f'<ul style="margin:0 0 16px;padding-right:20px;line-height:1.7;font-size:14px">{items}{more}</ul>'},
+                   phone=phone)
 
 
 def _send_maintenance_delay_email(to_email, phone, file_names):
@@ -2448,12 +2368,13 @@ def _send_maintenance_delay_email(to_email, phone, file_names):
     try:
         import sendgrid
         from sendgrid.helpers.mail import Mail, Email
+        _maint = maintenance_delay_mail(phone, file_names)
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         sg.send(Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - הקבצים התקבלו, התוצאה תגיע בעוד מספר דקות',
-            html_content=_email_wrap(maintenance_delay_html(phone, file_names), phone=phone),
+            subject=_maint[0],
+            html_content=_maint[1],
         ))
         log.info(f"email-inbound: מייל 'שדרוג - איחור של כמה דקות' נשלח ל-{to_email} ({len(file_names)} קבצים)")
     except Exception as e:
@@ -2486,24 +2407,8 @@ def _is_auto_generated(sender_email, raw_headers):
 def _send_inbox_autoreply(to_email, has_file, phone=None):
     """מענה אוטומטי למייל שנכנס לשירות הלקוחות (בלי טלפון תקין בנושא):
     עם קובץ - הסבר איך לשלוח לתמלול; בלי קובץ - אישור שהפנייה התקבלה."""
-    from services import email_layout as L
-    if has_file:
-        head = 'הקובץ התקבל בשירות הלקוחות'
-        body = ('המייל והקובץ המצורף התקבלו והועברו לשירות הלקוחות.\n\n'
-                'כדי שהקובץ יתומלל אוטומטית, יש לשלוח אותו שוב כאשר בשורת הנושא כתוב '
-                'רק מספר הטלפון הרשום במערכת, למשל:\n'
-                '0501234567\n\n'
-                'לתמלול מקצועי מוסיפים אחרי המספר את המילה "מקצועי", למשל:\n'
-                '0501234567 מקצועי\n\n'
-                'שימו לב: יש לשלוח מכתובת המייל הרשומה במערכת עבור אותו מספר טלפון.')
-        subject = 'תמלול פון - כך שולחים קובץ לתמלול'
-    else:
-        head = 'פנייתך התקבלה'
-        body = ('תודה על פנייתך.\n'
-                'ההודעה התקבלה בשירות הלקוחות ותטופל בהקדם האפשרי.\n'
-                'התשובה תישלח לכתובת מייל זו.')
-        subject = 'תמלול פון - פנייתך התקבלה'
-    html = L.wrap(L.title(head) + L.text_block(body) + L.signature(), phone=phone)
+    from services import email_templates as ET
+    subject, html = ET.mail('inbox_file' if has_file else 'inbox_message', {'טלפון': phone or ''}, phone=phone)
     try:
         import sendgrid
         from sendgrid.helpers.mail import Mail, Email
@@ -2579,30 +2484,10 @@ def _send_instructions_email(to_email, phone, name=''):
 </td>
 </tr>'''
 
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827">
-<h2 style="color:#1d4ed8">שליחת הקלטה לתמלול במייל</h2>
-<p>שלום {name or ''},</p>
-<p style="line-height:1.8">
-ניתן לשלוח הקלטה לתמלול גם באמצעות מייל, בלי להתקשר למערכת.
-פשוט שולחים מייל עם <b>קובץ ההקלטה מצורף</b> לכתובת:
-</p>
-<div style="background:#eff6ff;border-right:4px solid #2563eb;padding:14px;margin:14px 0;border-radius:8px;font-size:18px;font-weight:700;text-align:center;direction:ltr">
-{TRANSCRIBE_INBOUND_EMAIL}
-</div>
-<p style="line-height:1.8">
-ב<b>שורת הנושא</b> של המייל כותבים את מספר הטלפון שלך - <b dir="ltr" style="font-family:monospace">{phone}</b>.
-אפשר גם להוסיף אחרי המספר, מופרד ברווחים, את סוג התמלול (רגיל / מקצועי) ואת שפת ההקלטה ושפת הפלט הרצויה (עברית / יידיש / אנגלית).
-</p>
-<p style="line-height:1.8">
-התמלול יישלח בחזרה <b>לאותה כתובת מייל</b> שממנה נשלחה ההקלטה. שימוש זה מתאפשר רק מכתובת המייל הרשומה במערכת
-(<span dir="ltr" style="font-family:monospace">{to_email}</span>), ובתנאי שיש יתרה בארנק - החיוב מתבצע לפי מספר הטלפון שצוין בנושא.
-</p>
-
-<h3 style="color:#1d4ed8;margin-top:24px">דוגמאות מוכנות לשימוש</h3>
-<p style="line-height:1.8">
-הלחצנים הבאים פותחים טיוטת מייל חדשה עם הכתובת ושורת הנושא ממולאות מראש - צריך רק <b>לצרף את קובץ ההקלטה</b> ולשלוח.
-</p>
-<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
+    from services import email_templates as ET
+    big = ('<div style="background:#eff6ff;border:1px solid #bfdbfe;padding:14px;margin:14px 0;border-radius:8px;font-size:18px;'
+           f'font-weight:700;text-align:center;direction:ltr">{TRANSCRIBE_INBOUND_EMAIL}</div>')
+    table = f'''<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
 <thead>
 <tr style="background:#f3f4f6">
 <th style="padding:10px;border:1px solid #e5e7eb;text-align:right">סוג תמלול</th>
@@ -2613,44 +2498,11 @@ def _send_instructions_email(to_email, phone, name=''):
 <tbody>
 {rows_html}
 </tbody>
-</table>
-
-<p style="color:#6b7280;font-size:13px;line-height:1.8">
-שים לב: לחיצה על "פתח מייל מוכן" תפתח את תוכנת המייל המוגדרת כברירת מחדל במכשיר שלך (Gmail, Outlook וכו'),
-עם הכתובת ושורת הנושא ממולאות. יש לצרף את קובץ ההקלטה באופן רגיל ולשלוח.
-</p>
-
-<div style="background:#f0fdf4;border-right:4px solid #10b981;padding:14px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 8px;font-weight:700;color:#065f46">סוגי קבצים נתמכים לצירוף:</p>
-<p style="margin:0;line-height:2;color:#111827">
-🎵 <b>אודיו:</b> MP3, WAV, M4A, OGG, FLAC, AAC, OPUS, WEBM<br>
-🎬 <b>וידאו:</b> MP4, MOV, AVI, MKV, 3GP<br>
-</p>
-<p style="margin:8px 0 0;font-size:13px;color:#6b7280">אפשר לצרף כמה קבצים באותו מייל (או כמה קישורי Drive / ג'מבו מייל) - כל קובץ יתומלל בנפרד ויישלח אליכם במייל נפרד. גודל מקסימלי: 20MB לכל המייל יחד.</p>
-</div>
-
-<div style="background:#fffbeb;border-right:4px solid #f59e0b;padding:14px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 8px;font-weight:700;color:#92400e">💰 מחירון (לכל 20 דקות, או חלק מהן):</p>
-<p style="margin:0;line-height:2;color:#111827">
-🎵 <b>תמלול רגיל (אודיו):</b> ₪{price_audio}<br>
-⭐ <b>תמלול מקצועי:</b> ₪{price_premium}<br>
-🎬 <b>וידאו:</b> ₪{price_video}<br>
-</p>
-</div>
-
-<div style="background:#eff6ff;border-right:4px solid #3b82f6;padding:14px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 8px;font-weight:700;color:#1e40af">📁 קבצים מעל 20MB? שלחו דרך ג'מבו מייל או Google Drive</p>
-<p style="margin:0;line-height:1.8;color:#111827;font-size:14px">
-מייל עם קבצים מצורפים מעל <b>20MB בסך הכל</b> לא יגיע אלינו. במקרה כזה:<br>
-<b>ג'מבו מייל:</b> שלחו את הקבצים דרך האתר jumbomail.me לכתובת המערכת, עם אותה שורת נושא.<br>
-<b>Google Drive:</b> העלו את הקבצים ל-Drive ושלחו את הקישורים בגוף המייל (ללא קובץ מצורף).
-הקבצים חייבים להיות משותפים כ-"כל מי שיש לו קישור יכול לצפות".<br>
-שורת הנושא נשארת זהה (מספר הטלפון + סוג תמלול כרגיל).
-</p>
-</div>
-
-<p style="color:#6b7280;font-size:13px;margin-top:24px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+</table>'''
+    subject, html = ET.mail('instructions_recording',
+                            {'שם': name or '', 'טלפון': phone, 'מייל': to_email, 'מחיר_רגיל': price_audio,
+                             'מחיר_מקצועי': price_premium, 'מחיר_וידאו': price_video},
+                            {'כתובת_גדולה': big, 'טבלת_דוגמאות': table}, phone=phone)
 
     try:
         import sendgrid
@@ -2660,8 +2512,8 @@ def _send_instructions_email(to_email, phone, name=''):
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - הוראות לשליחת הקלטה לתמלול במייל',
-            html_content=_email_wrap(html, phone=phone),
+            subject=subject,
+            html_content=html,
         )
         sg.send(message)
         log.info(f"Instructions email sent to {to_email}")
@@ -2710,69 +2562,14 @@ def _send_handwriting_instructions_email(to_email, phone, name=''):
     link_regular = _mailto_link(phone, 'רגיל')
     link_pro = _mailto_link(phone, 'מקצועי')
 
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827">
-<h2 style="color:#1d4ed8">זיהוי כתב יד במייל <span style="font-size:14px;color:#d97706;font-weight:normal">— גרסה נסיונית</span></h2>
-<p>שלום {name or ''},</p>
-
-<div style="background:#fffbeb;border-right:4px solid #f59e0b;padding:14px;margin:14px 0;border-radius:8px">
-<p style="margin:0;font-weight:700;color:#92400e">⚠️ שימו לב — שירות זה בגרסה נסיונית בלבד</p>
-<p style="margin:8px 0 0;line-height:1.8;color:#111827;font-size:14px">
-ייתכנו שגיאות, מילים משובשות, או קטעים שלא יזוהו כראוי, במיוחד בכתב יד צפוף, לא ברור, או בכתב רש"י.
-</p>
-<p style="margin:8px 0 0;line-height:1.8;color:#111827;font-size:14px">
-גם תמלול מקצועי מבוסס על הבנת הנכתב ובשל כך יתכנו פתיחת ראשי תיבות, שגיאות תרגום ושגיאות נוספות.
-</p>
-</div>
-
-<p style="line-height:1.8">
-ניתן לשלוח תמונות או קבצי PDF של כתב יד לזיהוי, בלי להתקשר למערכת.<br>
-פשוט שולחים מייל עם <b>הקובץ מצורף</b> לכתובת:
-</p>
-<div style="background:#eff6ff;border-right:4px solid #2563eb;padding:14px;margin:14px 0;border-radius:8px;font-size:18px;font-weight:700;text-align:center;direction:ltr">
-{TRANSCRIBE_INBOUND_EMAIL}
-</div>
-<p style="line-height:1.8">
-ב<b>שורת הנושא</b> של המייל כותבים את מספר הטלפון שלך:<br>
-<span dir="ltr" style="font-family:monospace;background:#f3f4f6;padding:4px 10px;border-radius:4px;display:inline-block;margin-top:6px">{phone}</span>
-</p>
-<p style="line-height:1.8">
-אחרי מספר הטלפון (עם רווח או בלי) כותבים את המסלול: <b>רגיל</b> (זיהוי אוטומטי) או <b>מקצועי</b> (קלדנות דיגיטלית).
-אם לא כתבתם — נשלח אליכם מייל עם שני כפתורים לבחירה.
-</p>
-<p style="line-height:1.8">
-התוצאה תישלח בחזרה <b>לאותה כתובת מייל</b> שממנה נשלח הקובץ.
-שימוש זה מתאפשר רק מכתובת המייל הרשומה במערכת
-(<span dir="ltr" style="font-family:monospace">{to_email}</span>), ובתנאי שיש יתרה בארנק.
-</p>
-
-<h3 style="color:#1d4ed8;margin-top:24px">פתח מייל מוכן לשליחה</h3>
-<p style="line-height:1.8">
-לחיצה על הכפתור תפתח טיוטת מייל עם הכתובת ושורת הנושא ממולאות — צריך רק <b>לצרף את הקובץ</b> ולשלוח:
-</p>
-<p style="text-align:center;margin:20px 0">
-<a href="{link_regular}" style="background:#2563eb;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700;font-size:16px;display:inline-block;margin:4px">⚡ מייל מוכן — רגיל</a>
-<a href="{link_pro}" style="background:#059669;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700;font-size:16px;display:inline-block;margin:4px">✍️ מייל מוכן — מקצועי</a>
-</p>
-
-<div style="background:#f0fdf4;border-right:4px solid #10b981;padding:14px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 8px;font-weight:700;color:#065f46">סוגי קבצים נתמכים:</p>
-<p style="margin:0;line-height:2;color:#111827">
-🖼️ <b>תמונות:</b> JPG, PNG, WEBP, HEIC<br>
-📄 <b>מסמכים:</b> PDF (כולל רב-עמודי)<br>
-</p>
-<p style="margin:8px 0 0;font-size:13px;color:#6b7280">אפשר לצרף כמה תמונות או קובצי PDF באותו מייל - הם יאוחדו למסמך אחד לפי סדר שמות הקבצים. גודל מקסימלי מומלץ: 25MB.</p>
-</div>
-
-<div style="background:#fffbeb;border-right:4px solid #f59e0b;padding:14px;margin:16px 0;border-radius:8px">
-<p style="margin:0 0 8px;font-weight:700;color:#92400e">💰 מחירון:</p>
-<p style="margin:0;line-height:2;color:#111827">
-⚡ <b>רגיל (זיהוי אוטומטי):</b> ₪{price_ocr} לכל 1,000 תווים (חיוב יחסי, מעוגל ל-10 אג') — תשובה בדקות ספורות<br>
-✍️ <b>מקצועי (קלדנות דיגיטלית):</b> ₪{pro_unit_price:.2f} לכל {pro_unit_size:,} תווים (חיוב יחסי, מעוגל ל-10 אג') — בדרך כלל עד 24 שעות, לאחר אישור נציג אנושי (ייתכנו עיכובים בזמני עומס)
-</p>
-</div>
-
-<p style="color:#6b7280;font-size:13px;margin-top:24px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+    from services import email_templates as ET
+    big = ('<div style="background:#eff6ff;border:1px solid #bfdbfe;padding:14px;margin:14px 0;border-radius:8px;font-size:18px;'
+           f'font-weight:700;text-align:center;direction:ltr">{TRANSCRIBE_INBOUND_EMAIL}</div>')
+    subject, html = ET.mail('instructions_handwriting',
+                            {'שם': name or '', 'טלפון': phone, 'מייל': to_email, 'מחיר_רגיל': price_ocr,
+                             'מחיר_מקצועי': f'{pro_unit_price:.2f}', 'יחידה': f'{pro_unit_size:,}',
+                             'קישור_רגיל': link_regular, 'קישור_מקצועי': link_pro},
+                            {'כתובת_גדולה': big}, phone=phone)
 
     try:
         import sendgrid
@@ -2782,8 +2579,8 @@ def _send_handwriting_instructions_email(to_email, phone, name=''):
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - הוראות לשליחת כתב יד לזיהוי',
-            html_content=_email_wrap(html, phone=phone),
+            subject=subject,
+            html_content=html,
         )
         sg.send(message)
         log.info(f"Handwriting instructions email sent to {to_email}")
@@ -2874,39 +2671,12 @@ def _send_choice_email(to_email, row):
         return
     from html import escape
     ocr_price, unit_size, unit_price = _choice_prices()
-    fname = escape(row.original_filename or 'הקובץ')
-    html = f'''<div dir="rtl" style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#111827">
-<h2 style="color:#1d4ed8;margin-bottom:6px">קיבלנו את הקובץ שלכם 📄</h2>
-<p style="line-height:1.8;margin-top:0"><b>{fname}</b><br>
-כדי לעבד אותו, בחרו את המסלול המתאים. <b>לא יתבצע שום עיבוד או חיוב עד שתבחרו.</b></p>
-
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate;border-spacing:0 12px">
-<tr><td style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:16px">
-<div style="font-size:18px;font-weight:700;color:#1d4ed8">⚡ רגיל — זיהוי אוטומטי</div>
-<div style="line-height:1.9;margin:8px 0 12px;font-size:14px">
-זיהוי אוטומטי של כתב היד, מהיר וזול. ייתכנו שגיאות בכתב לא ברור.<br>
-💰 מחיר: <b>₪{ocr_price:.2f}</b> לכל 1,000 תווים (חיוב יחסי לכמות, מעוגל כלפי מעלה ל-10 אגורות)<br>
-⏱ זמן תגובה: בדרך כלל תוך דקות ספורות, ישירות למייל
-</div>
-<a href="{_choice_link(row, 'regular')}" style="background:#2563eb;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:700;display:inline-block">בחירה ברגיל</a>
-</td></tr>
-<tr><td style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:16px">
-<div style="font-size:18px;font-weight:700;color:#047857">✍️ מקצועי — קלדנות דיגיטלית</div>
-<div style="line-height:1.9;margin:8px 0 12px;font-size:14px">
-תוכן מוקלד ומדויק, שעובר אישור של נציג אנושי לפני שהוא נשלח אליכם כקובץ Word.<br>
-💰 מחיר: <b>₪{unit_price:.2f}</b> לכל {unit_size:,} תווים (חיוב יחסי לכמות, מעוגל כלפי מעלה ל-10 אגורות)<br>
-⏱ זמן תגובה: בדרך כלל עד 24 שעות (ייתכנו עיכובים בזמני עומס)
-</div>
-<a href="{_choice_link(row, 'pro')}" style="background:#059669;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:700;display:inline-block">בחירה במקצועי</a>
-</td></tr>
-</table>
-
-<p style="color:#6b7280;font-size:13px;line-height:1.8">
-הקישורים תקפים ל-{CHOICE_LINK_VALID_HOURS} שעות. בפעם הבאה אפשר לדלג על הבחירה: פשוט כתבו
-<b>רגיל</b> או <b>מקצועי</b> אחרי מספר הטלפון בנושא המייל (למשל: <span dir="rtl" style="white-space:nowrap">0501234567 מקצועי</span> — קודם מספר הטלפון ואחריו המילה).
-</p>
-<p style="color:#6b7280;font-size:13px">מערכת תמלול פון 03-3131795</p>
-</div>'''
+    from services import email_templates as ET
+    subject, html = ET.mail('ocr_choice', {'קובץ': row.original_filename or 'הקובץ', 'מחיר_רגיל': f'{ocr_price:.2f}',
+                                           'מחיר_מקצועי': f'{unit_price:.2f}', 'יחידה': f'{unit_size:,}',
+                                           'קישור_רגיל': _choice_link(row, 'regular'),
+                                           'קישור_מקצועי': _choice_link(row, 'pro'), 'שעות': CHOICE_LINK_VALID_HOURS},
+                            phone=getattr(row, 'phone', None))
     try:
         import sendgrid
         from sendgrid.helpers.mail import Mail, Email
@@ -2914,8 +2684,8 @@ def _send_choice_email(to_email, row):
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to_email,
-            subject='תמלול פון - איך לעבד את הקובץ שלכם? (רגיל או מקצועי)',
-            html_content=_email_wrap(html, phone=getattr(row, 'phone', None)),
+            subject=subject,
+            html_content=html,
         )
         sg.send(message)
         log.info(f"Choice email sent to {to_email} (choice_id={row.id})")

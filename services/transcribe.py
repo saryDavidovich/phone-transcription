@@ -713,35 +713,16 @@ def _send_insufficient_balance_email(to_email, duration_seconds, cost, balance):
     import sendgrid
     from sendgrid.helpers.mail import Mail, Email
 
-    minutes = duration_seconds // 60
-    balance_str = f"\u20aa{balance:.2f}"
-    cost_str = f"\u20aa{cost:.2f}"
-
-    html = f"""<div dir="rtl" style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#111827">
-<h2 style="color:#dc2626">לא ניתן היה להשלים את התמלול</h2>
-<p>שלום,</p>
-<p>התקבל קובץ אודיו/וידאו לתמלול באורך <b>{minutes} דקות</b>.</p>
-<div style="background:#fef2f2;border-right:4px solid #ef4444;padding:14px;margin:14px 0;border-radius:8px">
-<p style="margin:0;font-weight:700;color:#991b1b">היתרה בארנק אינה מספיקה לתמלול זה</p>
-<p style="margin:8px 0 0;color:#111827">
-יתרה נוכחית: <b>{balance_str}</b><br>
-עלות התמלול: <b>{cost_str}</b>
-</p>
-</div>
-<p>הקובץ <b>נשמר במערכת ל-72 שעות</b>.<br>
-אם תטעין את הארנק תוך 72 שעות, התמלול יבוצע אוטומטית ויישלח אליך.</p>
-<p style="text-align:center;margin:24px 0;font-size:16px;font-weight:700;color:#1d4ed8">
-לטעינת ארנק יש להתקשר למערכת ולבחור בתפריט הראשי בטעינת ארנק
-</p>
-<p style="color:#6b7280;font-size:13px">מערכת תמלול פון 03-3131795</p>
-</div>"""
+    from services import email_templates as ET
+    subject, html = ET.mail('transcript_no_balance', {'דקות': duration_seconds // 60, 'יתרה': ET.money(balance),
+                                                      'עלות': ET.money(cost)})
 
     sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
     message = Mail(
         from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
         to_emails=to_email,
-        subject='תמלול פון - יתרה אינה מספיקה, הקובץ נשמר',
-        html_content=_email_wrap(html, phone=None),
+        subject=subject,
+        html_content=html,
     )
     sg.send(message)
     log.info(f"Insufficient balance email sent to {to_email}")
@@ -2573,20 +2554,19 @@ def handle_fax_delivery_webhook(data):
             log.error(f"handle_fax_delivery_webhook error: {e}")
 
 
-def transcript_email_html(customer, transcript, rec_url, duration_str, source_filename, is_premium, word_name,
-                          today, first_name):
-    """גוף מייל התמלול: כרטיס Word בולט למעלה (לקוחות לא ראו שהוא מצורף - הוא בתחתית המייל),
-    כפתור להאזנה להקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר (services/email_layout)."""
-    from html import escape as _esc
+def transcript_email(customer, transcript, rec_url, duration_str, source_filename, is_premium, word_name, today, name):
+    """(נושא, HTML) של מייל התמלול - לפי הנוסח בדף "נוסחי מיילים" (services/email_templates, transcript):
+    כרטיס Word בולט, כפתור להורדת ההקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר (services/email_layout)."""
     from services import email_layout as L
-    card = (L.badge(is_premium)
-            + L.title(f'שלום {_esc(first_name)}, התמלול מוכן' if first_name else 'התמלול מוכן')
-            + L.meta((f'{_esc(source_filename)} · ' if source_filename else '') + f'{today} · משך {duration_str} דקות')
-            + L.attachment_box(word_name))
-    if not source_filename and rec_url:          # הקלטה שהתקבלה במייל - אין קישור להורדה
-        card += L.recording_button(rec_url)
-    card += L.transcript_box(transcript)
-    return L.document(L.wrap(card, phone=getattr(customer, 'phone', None)))
+    from services import email_templates as ET
+    blocks = {'סוג_תמלול': L.badge(is_premium), 'קובץ_וורד': L.attachment_box(word_name),
+              'כפתור_הקלטה': L.recording_button(rec_url) if (not source_filename and rec_url) else '',
+              'תמלול': L.transcript_box(transcript)}
+    vars_ = {'שם': name, 'שם_פרטי': ET.first_name(customer), 'טלפון': getattr(customer, 'phone', '') or '',
+             'קובץ': source_filename or '', 'כותרת': source_filename or name, 'תאריך': today, 'משך': duration_str,
+             'דקות': duration_str.split(':')[0],
+             'פרטים': (f'{source_filename} · ' if source_filename else '') + f'{today} · משך {duration_str} דקות'}
+    return ET.mail('transcript', vars_, blocks, phone=getattr(customer, 'phone', None), document=True)
 
 
 def _send_email(to, transcript, customer, rec_url, duration_seconds, source_filename=None, is_premium=False):
@@ -2624,14 +2604,14 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
         today = _dt.now(_ZI('Asia/Jerusalem')).strftime('%d/%m/%Y')
         first_name = (customer.name or '').split()[0] if customer is not None and getattr(customer, 'name', None) else ''
         word_name = f'תמלול_{name}.docx'
-        html = transcript_email_html(customer, transcript, rec_url, duration_str, source_filename, is_premium,
-                                     word_name, today, first_name)
+        subject, html = transcript_email(customer, transcript, rec_url, duration_str, source_filename, is_premium,
+                                         word_name, today, name)
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         message = Mail(
             from_email=Email(os.environ.get('SENDGRID_FROM_EMAIL', os.environ.get('GMAIL_USER', '')), 'תמלול פון'),
             to_emails=to,
-            subject=f'תמלול שיחה - {title}' if source_filename else f'תמלול שיחה - {name}',
+            subject=subject,
             html_content=html
         )
         message.attachment = Attachment(
