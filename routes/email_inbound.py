@@ -2512,6 +2512,7 @@ def _send_instructions_email(to_email, phone, name=''):
 </table>'''
     subject, html = ET.mail('instructions_recording',
                             {'שם': name or '', 'טלפון': phone, 'מייל': to_email, 'מחיר_רגיל': price_audio,
+                             'סיכום_פעיל': '\u200b' if __import__('services.ai_summary', fromlist=['x']).enabled_for(None, phone) else '',
                              'מחיר_מקצועי': price_premium, 'מחיר_וידאו': price_video},
                             {'כתובת_גדולה': big, 'טבלת_דוגמאות': table}, phone=phone)
 
