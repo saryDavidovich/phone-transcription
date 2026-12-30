@@ -640,6 +640,9 @@ def _migrate_db():
         "UPDATE voice_message_heard SET listened_at = COALESCE(heard_at, now()); END IF; END $$",
         "ALTER TABLE voice_message_heard ADD COLUMN IF NOT EXISTS announced INTEGER DEFAULT 0",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS admin_note TEXT",
+        "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS want_summary BOOLEAN",
+        "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_at TIMESTAMP",
+        "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_cost DOUBLE PRECISION",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS tzintuk_list VARCHAR(40)",
         # משימות: ערוץ יכול להיות שילוב (email,tzintuk / fax,tzintuk)
         "ALTER TABLE customer_tasks ALTER COLUMN channel TYPE VARCHAR(30)",

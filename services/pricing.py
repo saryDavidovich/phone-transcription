@@ -35,8 +35,9 @@ def char_cost(char_count, unit_size, price_per_unit):
 # ---------------------------------------------------------------------------
 import math
 
-DEFAULT_PRICES = {20: {'basic': 0.90, 'premium': 1.90, 'video': 1.50, 'excel': 1.50, 'phone_edit': 1.50}}
-KIND_NAMES = {'basic': 'רגיל', 'premium': 'מקצועי', 'video': 'וידאו', 'excel': 'אקסל', 'phone_edit': 'הקלטה עם עריכה'}
+DEFAULT_PRICES = {20: {'basic': 0.90, 'premium': 1.90, 'video': 1.50, 'excel': 1.50, 'phone_edit': 1.50, 'summary': 0.30}}
+KIND_NAMES = {'basic': 'רגיל', 'premium': 'מקצועי', 'video': 'וידאו', 'excel': 'אקסל', 'phone_edit': 'הקלטה עם עריכה',
+              'summary': 'סיכום AI'}
 FAX_SURCHARGE_DEFAULT = 0.30
 FAX_SURCHARGE_MIN_UNITS = 4
 

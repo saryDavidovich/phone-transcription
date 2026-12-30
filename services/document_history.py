@@ -83,6 +83,7 @@ def list_documents(customer):
     # שדות להשמעה בהקלטות (ה-IVR מרכיב: "מסמך" + מספר + סוג + "מתאריך" + תאריך עברי + אורך)
     rec_secs = {r.id: (r.duration_seconds or 0) for r in recs}
     rec_play = {r.id: yemot_play_path(r.rec_url) for r in recs}
+    rec_sum = {r.id: bool((r.summary or '').strip()) for r in recs}
     for d in docs:
         loc = d['date'].replace(tzinfo=ZoneInfo('UTC')).astimezone(_IL) if d['date'] else None
         d['date_ddmmyyyy'] = loc.strftime('%d/%m/%Y') if loc else None
@@ -91,6 +92,7 @@ def list_documents(customer):
         d['minutes'] = max(1, round(rec_secs.get(d['id'], 0) / 60)) if d['type'] == 'recording' else None
         # הקלטה מהטלפון יושבת בימות - ה-IVR יכול להשמיע אותה ישירות. הקלטת מייל/דרייב - לא.
         d['play_path'] = rec_play.get(d['id']) if d['type'] == 'recording' else None
+        d['has_summary'] = rec_sum.get(d['id'], False) if d['type'] == 'recording' else False
         d['date'] = d['date'].isoformat() if d['date'] else None
     return docs
 
@@ -175,9 +177,12 @@ def _do_send(customer, doc_type, doc, via, to):
         if via == 'email':
             from routes.recording_proxy import recording_download_url
             T._send_email(to, doc.transcript, customer, recording_download_url(doc.id), secs,
-                          source_filename=doc.source_filename, is_premium=(doc.transcription_tier == 'premium'))
+                          source_filename=doc.source_filename, is_premium=(doc.transcription_tier == 'premium'),
+                          summary=doc.summary or None)
             return True, ''
-        return _send_fax_pdf(to, T._build_pdf_for_fax(name, f'{secs // 60}:{secs % 60:02d}', doc.transcript),
+        from services import ai_summary as AS
+        return _send_fax_pdf(to, T._build_pdf_for_fax(name, f'{secs // 60}:{secs % 60:02d}',
+                                                      AS.plain_for_fax(doc.summary) + (doc.transcript or '')),
                              f'transcript_resend_{doc.id}.pdf')
     if doc_type == 'ocr':
         if via == 'email':
@@ -233,3 +238,28 @@ def resend(customer, doc_type, doc_id, confirm=False):
         db.session.commit()
     log.info(f"document resend: customer={customer.id} {doc_type}#{doc_id} via={via} to={to} cost={price}")
     return {'status': 'sent', 'via': via, 'cost': price, 'balance': round(float(customer.balance or 0), 2)}
+
+
+def request_summary(customer, rec_id, confirm=False):
+    """שלוחה 8: סיכום AI להקלטה קודמת. קיים - נשלח שוב בחינם. אין - בתשלום, רק עם confirm (ה-IVR מקריא מחיר).
+    הסיכום נשלח למייל של הלקוח (בפקס - לא)."""
+    from models import Recording
+    from services import ai_summary as AS
+    if not AS.enabled_for(customer):
+        return {'status': 'off'}
+    rec = Recording.query.filter_by(id=rec_id, customer_id=customer.id).first()
+    if not rec or not (rec.transcript or '').strip():
+        return {'status': 'not_found'}
+    to = (customer.email or '').strip()
+    if not to:
+        return {'status': 'no_email'}
+    if rec.summary and rec.summary.strip():
+        AS.send_summary_email(rec, customer, to)
+        return {'status': 'sent', 'existing': True}
+    price = AS.cost(customer, rec.duration_seconds)
+    if (customer.balance or 0) < price - 1e-9:
+        return {'status': 'no_balance', 'cost': price}
+    if not confirm:
+        return {'status': 'needs_confirm', 'cost': price}
+    AS.request_async(rec.id, note=' - בקשה מהטלפון (שלוחה 8)', to=to)
+    return {'status': 'queued', 'cost': price}

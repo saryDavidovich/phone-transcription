@@ -88,6 +88,10 @@
         {% elif st == 'done' %}
           <a class="btn btn-secondary btn-sm" href="/my/t/r/{{ r.id }}">{{ ic('headphones', 14) }} האזנה ועריכה</a>
           <a class="btn btn-sm" href="/my/t/r/{{ r.id }}/download">{{ ic('download', 14) }} Word</a>
+          {% if summary_on and r.transcription_tier not in ('excel', 'phone_edit') %}
+          <button class="btn btn-secondary btn-sm ai-sum" type="button" data-id="{{ r.id }}" data-has="{{ '1' if r.summary_at else '' }}"
+                  title="{{ 'שליחת הסיכום שוב למייל' if r.summary_at else 'כותרת, תקציר ונקודות עיקריות - נשלח למייל' }}">✨ {{ 'שליחת הסיכום' if r.summary_at else 'סיכום AI (₪%.2f)'|format(summary_price * ([1, ((r.duration_seconds or 60) / (unit * 60))|round(0, 'ceil')|int]|max)) }}</button>
+          {% endif %}
         {% else %}<span class="st err">{{ ic('alert', 14) }} שגיאה</span>{% endif %}
       </div>
     </div>
@@ -171,5 +175,16 @@
   }
   list.querySelectorAll('.ul-row[data-status=processing]').forEach(function (row) { poll(row.dataset.id, row); });
 })();
+</script>
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.ai-sum'); if (!b || b.disabled) return;
+  if (!b.dataset.has && !confirm('ליצור סיכום AI לתמלול הזה? העלות תירד מהיתרה, והסיכום יישלח למייל.')) return;
+  b.disabled = true;
+  fetch('/my/summary/' + b.dataset.id, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { alert(d.message || d.error); if (d.ok) { b.textContent = '✨ נשלח למייל'; } else b.disabled = false; })
+    .catch(function () { alert('תקלה - נסו שוב'); b.disabled = false; });
+});
 </script>
 {% endblock %}

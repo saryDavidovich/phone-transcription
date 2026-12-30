@@ -394,6 +394,7 @@ def _parse_subject(subject):
     image_mode = None  # regular (OCR) / pro (קלדנות דיגיטלית) / None = לא נבחר
     lang_tokens = []
     output_is_original = False
+    want_summary = None
 
     for tok in tokens[1:]:
         tok_clean = tok.strip()
@@ -403,8 +404,10 @@ def _parse_subject(subject):
                 image_mode = 'regular'
             elif image_mode is None and tok_clean == 'מקצועי':
                 image_mode = 'pro'
-        elif tok_clean == 'מקור':
+        elif tok_clean in ('מקור',):
             output_is_original = True
+        elif tok_clean in ('סיכום', 'וסיכום', '+סיכום'):
+            want_summary = True
         elif tok_clean in LANG_MAP:
             lang_tokens.append(LANG_MAP[tok_clean])
 
@@ -420,6 +423,7 @@ def _parse_subject(subject):
         'language': language,
         'output_language': output_language,
         'image_mode': image_mode,
+        'summary': want_summary,
     }
 
 
@@ -2273,6 +2277,13 @@ def _dispatch_audio(audio_items, customer, sender_email, phone, parsed, db):
             output_language=parsed['output_language'],
             file_data=file_backup,
         )
+        # סיכום AI: המילה "סיכום" בנושא, או ברירת המחדל של הלקוח
+        try:
+            from services import ai_summary as AS
+            if AS.enabled_for(customer, phone):
+                rec.want_summary = True if parsed.get('summary') else AS.default_on(customer)
+        except Exception:
+            log.exception('ai summary flag (email)')
         db.session.add(rec)
         db.session.commit()
 

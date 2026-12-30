@@ -101,6 +101,23 @@ function confirmRetranscribe(f) {
   return confirm('לשלוח את ההקלטה שוב לתמלול ' + (t.value === 'professional' ? 'מקצועי' : 'רגיל') + '? הלקוח יחויב ויקבל את התמלול בסיום.');
 }
 </script>
+{% if recording.transcript and recording.transcription_tier not in ('excel', 'phone_edit') %}
+<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <div style="font-size:14px;font-weight:600">✨ סיכום AI</div>
+  {% if recording.summary %}
+    <span style="color:var(--text2);font-size:13px">נוצר{% if recording.summary_at %} {{ recording.summary_at | il_time }}{% endif %}{% if recording.summary_cost %} · חויב ₪{{ '%.2f'|format(recording.summary_cost) }}{% endif %} · מופיע בתמלול למטה ובקובץ ה-Word</span>
+    <form method="POST" action="{{ url_for('admin.recording_summary', id=recording.id) }}" style="margin-right:auto">
+      <button class="btn btn-ghost btn-sm">📧 שליחה חוזרת ללקוח</button></form>
+  {% else %}
+    <span style="color:var(--text2);font-size:13px">{% if recording.want_summary %}הלקוח ביקש סיכום - לא נוצר (אין יתרה / תקלה){% else %}לא נוצר להקלטה הזו{% endif %}{% if not ai_summary_on %} · התכונה כבויה בהגדרות ללקוחות{% endif %}</span>
+    <form method="POST" action="{{ url_for('admin.recording_summary', id=recording.id) }}" style="margin-right:auto;display:flex;gap:6px"
+          onsubmit="return confirm(event.submitter && event.submitter.value === '1' ? 'ליצור סיכום ולחייב את הלקוח ₪{{ '%.2f'|format(rt_cost_summary) }}?' : 'ליצור סיכום בחינם ולשלוח ללקוח?')">
+      <button class="btn btn-primary btn-sm" name="charge" value="1">✨ צור ושלח (₪{{ '%.2f'|format(rt_cost_summary) }})</button>
+      <button class="btn btn-ghost btn-sm" name="charge" value="0">צור ושלח בחינם</button>
+    </form>
+  {% endif %}
+</div>
+{% endif %}
 {# התמלול והסיכום לא נמצאים ב-HTML של הדף: אם נטפרי חוסמים את התוכן, הדף עדיין נטען
    (שליחה חוזרת, הורדות). הטקסט נטען רק בלחיצה. #}
 <div class="card" id="txCard">
@@ -131,7 +148,7 @@ function confirmRetranscribe(f) {
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) {
         body.innerHTML = '';
-        if (d.summary) body.appendChild(box('📋 סיכום', d.summary));
+        if (d.summary) body.appendChild(box('✨ סיכום AI', d.summary));
         body.appendChild(box(d.summary ? '📝 תמלול' : '', d.transcript || 'אין תמלול זמין'));
         loaded = true; body.style.display = ''; btn.textContent = '🙈 הסתרה';
       })

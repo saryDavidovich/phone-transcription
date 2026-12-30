@@ -252,6 +252,9 @@ class Recording(db.Model):
     cost = db.Column(db.Float, default=0.0)
     transcript = db.Column(db.Text)
     summary = db.Column(db.Text)
+    want_summary = db.Column(db.Boolean)                 # ביקשו סיכום AI (ברירת מחדל / תפריט / מייל) - services/ai_summary
+    summary_at = db.Column(db.DateTime)                  # מתי נוצר הסיכום
+    summary_cost = db.Column(db.Float)                   # כמה חויב על הסיכום
     status = db.Column(db.String(30), default='recording')
     progress = db.Column(db.Integer)   # אחוז התקדמות התמלול (0-100), ללוח החי בממשק
     delivery_method = db.Column(db.String(10))

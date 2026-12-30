@@ -65,6 +65,12 @@
         <select class="input" id="language"><option value="he">עברית</option><option value="yi">יידיש</option><option value="en">אנגלית</option></select></div>
       <div class="field"><label for="output">שפת התמלול</label><select class="input" id="output"></select></div>
     </div>
+    {% if summary_on %}
+    <label class="field" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-top:6px">
+      <input type="checkbox" id="aiSummary" {{ 'checked' if d.summary }} style="margin-top:4px;width:18px;height:18px">
+      <span><b>✨ סיכום AI בכל הקלטה</b><br><span style="font-size:13px;opacity:.75">כותרת, תקציר ונקודות עיקריות לפי נושאים - בראש מייל התמלול ובקובץ ה-Word. ₪{{ summary_price }} לכל {{ summary_unit }} דקות הקלטה. השמירה בכפתור שבכרטיס "איך מקבלים את התמלול".</span></span>
+    </label>
+    {% endif %}
   </div>
   <div class="card mb-18" id="termsCard">
     <div class="card-head"><span class="ic">{{ ic('tag') }}</span><h3>שמות ומונחים</h3></div>
@@ -253,8 +259,10 @@
   syncLang(D.output_language);
 
   $('savePhone').onclick = busy($('savePhone'), async function () {
-    var d = await post('/my/settings/phone', { tier: tier(), language: $('language').value, output_language: $('output').value,
-      delivery_method: document.querySelector('input[name=delivery]:checked').value });
+    var body = { tier: tier(), language: $('language').value, output_language: $('output').value,
+      delivery_method: document.querySelector('input[name=delivery]:checked').value };
+    if ($('aiSummary')) body.summary = $('aiSummary').checked;
+    var d = await post('/my/settings/phone', body);
     toast(d.message);
   });
 

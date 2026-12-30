@@ -43,6 +43,16 @@ def call_end():
     return jsonify({'status': 'ok'})
 
 
+def _ai_summary_info(customer, phone):
+    try:
+        from services import ai_summary as AS
+        from services import pricing as P
+        return {'allowed': AS.enabled_for(customer, phone), 'default': AS.default_on(customer),
+                'unit_price': P.unit_price(customer, 'summary'), 'unit_minutes': P.unit_minutes(customer)}
+    except Exception:
+        return {'allowed': False, 'default': False}
+
+
 @api_bp.route('/customer/<phone>', methods=['GET'])
 def get_customer(phone):
     customer, _row = find_customer_and_row(phone)
@@ -72,6 +82,8 @@ def get_customer(phone):
         'promo_free_left': _promo_left(customer),
         # מימש היום את ההקלטה החינמית (גם אם עוד בתמלול) - ה-IVR מדלג על הכרזת המבצע בפתיח עד חצות
         'promo_used_today': _promo_used(customer),
+        # סיכום AI: מותר ללקוח (מתג בהגדרות / טלפון המנהל), ברירת המחדל שלו, ומחיר ליחידה
+        'ai_summary': _ai_summary_info(customer, phone),
         'active': bool(customer.activated_at),     # כבר "לקוח" (לא רק מתקשר) - ה-IVR לא צריך לדווח הקשה
         'promo_needs_balance': __import__('services.pricing', fromlist=['x']).promo_settings()['needs_balance'],
         # לשאול לפני ההקלטה אם לממש עכשיו את ההקלטה החינמית (מיועדת לתכנים תורניים)
@@ -265,6 +277,22 @@ def customer_document_resend(phone):
         return jsonify({'status': 'not_found'}), 400
     confirm = str(data.get('confirm', '')).lower() in ('1', 'true', 'yes')
     return jsonify(dh.resend(customer, (data.get('type') or '').strip(), doc_id, confirm=confirm))
+
+
+@api_bp.route('/customer/<phone>/documents/summary', methods=['POST'])
+def customer_document_summary(phone):
+    """שלוחה 8: סיכום AI להקלטה קודמת (services/document_history.request_summary)."""
+    from services import document_history as dh
+    data = request.get_json(silent=True) or request.form
+    customer = find_customer_by_phone(phone)
+    if not customer:
+        return jsonify({'status': 'not_found'}), 404
+    try:
+        rec_id = int(data.get('id'))
+    except (TypeError, ValueError):
+        return jsonify({'status': 'not_found'}), 400
+    confirm = str(data.get('confirm', '')).lower() in ('1', 'true', 'yes')
+    return jsonify(dh.request_summary(customer, rec_id, confirm=confirm))
 
 
 @api_bp.route('/phone-edit', methods=['POST'])
@@ -486,6 +514,13 @@ def transcribe():
         # מבצע: בשיחה נשאל "לממש עכשיו את ההקלטה החינמית?" והקיש 2 - ההקלטה הזו בתשלום רגיל
         promo_declined=True if data.get('use_promo') is False else None,
     )
+    # סיכום AI: בחירה בשיחה (תפריט הסולמית), אחרת ברירת המחדל של הלקוח (שלוחה 4 / אזור אישי / ממשק)
+    try:
+        from services import ai_summary as AS
+        if transcription_tier not in ('excel', 'phone_edit') and AS.enabled_for(customer, phone):
+            rec.want_summary = bool(data['summary']) if data.get('summary') is not None else AS.default_on(customer)
+    except Exception:
+        current_app.logger.exception('ai summary flag')
     if transcription_tier == 'excel':
         try:
             rec.excel_template_id = int(excel_template_id)

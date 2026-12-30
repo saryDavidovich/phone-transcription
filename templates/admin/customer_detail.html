@@ -417,6 +417,7 @@
       </select></div>
     <div><label class="form-label">שפת התמלול שיתקבל</label>
       <select class="form-input" name="output_language" style="width:150px" data-cur="{{ d.output_language }}"></select></div>
+    <label style="display:flex;gap:6px;align-items:center;padding-bottom:9px;cursor:pointer" title="סיכום AI (כותרות, נקודות עיקריות) בכל הקלטה, בתשלום לפי אורך ההקלטה"><input type="checkbox" name="summary" value="1" {% if d.summary %}checked{% endif %}> ✨ סיכום AI בכל הקלטה</label>
     <button class="btn btn-primary" type="submit">💾 שמירה</button>
   </form>
   <script>

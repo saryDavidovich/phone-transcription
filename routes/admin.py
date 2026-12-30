@@ -781,6 +781,7 @@ def _customer_defaults(customer):
     return {'tier': 'premium' if ds.get('tier') == 'premium' else 'gemini',
             'language': ds.get('language') if ds.get('language') in ('he', 'yi', 'en') else 'he',
             'output_language': ds.get('output_language') or 'he',
+            'summary': bool(ds.get('summary')),
             'is_set': bool(ds)}
 
 
@@ -810,6 +811,7 @@ def customer_defaults_save(id):
         out = request.form.get('output_language')
         out = out if (lang != 'he' and out in (lang, 'he')) else ('he' if lang == 'he' else lang)
         new = {'tier': 'gemini', 'language': lang, 'output_language': out}
+    new['summary'] = request.form.get('summary') == '1'
     customer.default_settings = new
     db.session.commit()
     flash('✔ ברירת המחדל להקלטה עודכנה')
@@ -1493,9 +1495,11 @@ def send_recordings(id):
                     if not res.get('ok'):
                         raise RuntimeError(res.get('error') or 'שליחת הפקס נכשלה')
             elif send_method == 'email':
-                _send_email(send_to, rec.transcript, customer, rec_url, rec.duration_seconds, source_filename=rec.source_filename, is_premium=(rec.transcription_tier == 'premium'))
+                _send_email(send_to, rec.transcript, customer, rec_url, rec.duration_seconds, source_filename=rec.source_filename, is_premium=(rec.transcription_tier == 'premium'),
+                            summary=rec.summary or None)
             else:
-                _send_fax(send_to, rec.transcript, customer, rec.duration_seconds)
+                from services import ai_summary as AS
+                _send_fax(send_to, AS.plain_for_fax(rec.summary) + (rec.transcript or ''), customer, rec.duration_seconds)
             sent += 1
         except Exception as e:
             flash(f'שגיאה בשליחת הקלטה {rec_id}: {e}')
@@ -1690,6 +1694,8 @@ def recording_detail(id):
         rt_units=units, rt_unit_minutes=P.unit_minutes(customer),
         rt_cost_basic=P.cost_for(customer, secs, 'basic'),
         rt_cost_premium=P.cost_for(customer, secs, 'premium'),
+        rt_cost_summary=P.cost_for(customer, secs, 'summary') if customer else 0.0,
+        ai_summary_on=__import__('services.ai_summary', fromlist=['x']).enabled_for(customer),
         rt_balance=float(customer.balance or 0) if customer else 0.0,
         rt_prior_charge=_recording_prior_net_charge(recording),
         rt_in_progress=recording.status in ('recording', 'processing', 'transcribing', 'alefbot_pending', 'queued'),
@@ -2130,7 +2136,8 @@ def download_word(id):
         from zoneinfo import ZoneInfo
         call_time = recording.created_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Jerusalem'))
     output = io.BytesIO(_build_word_doc(name, f'{secs // 60}:{secs % 60:02d}', recording.transcript,
-                                        title=recording.source_filename or 'תמלול שיחה', call_time=call_time))
+                                        title=recording.source_filename or 'תמלול שיחה', call_time=call_time,
+                                        summary=recording.summary or None))
 
     # נטפרי חוסמת קובץ Word שיורד ישירות מהאתר שלנו; כמו בפורטל המוסדות - עמוד HTML
     # שהקובץ מוטמע בתוכו, וההורדה קורית בדפדפן עצמו (routes/download_utils)
@@ -2411,8 +2418,9 @@ def settings():
         set_setting('price_per_20min_video', request.form.get('price_per_20min_video', '1.50'))
         set_setting('price_per_20min_excel', request.form.get('price_per_20min_excel', '1.50'))
         set_setting('price_per_20min_phone_edit', (request.form.get('price_per_20min_phone_edit') or '').strip())
-        for _k in ('basic', 'premium', 'video', 'excel', 'phone_edit'):
+        for _k in ('basic', 'premium', 'video', 'excel', 'phone_edit', 'summary'):
             set_setting(f'price_per_5min_{_k}', (request.form.get(f'price_per_5min_{_k}') or '').strip())
+        set_setting('price_per_20min_summary', request.form.get('price_per_20min_summary') or '0.30')
         set_setting('fax_surcharge_5min', request.form.get('fax_surcharge_5min') or '0.30')
         set_setting('price_per_1000_chars_ocr', request.form.get('price_per_1000_chars_ocr', '0.10'))
         set_setting('ocr_engine', request.form.get('ocr_engine', 'gemini'))
@@ -2432,6 +2440,7 @@ def settings():
             set_setting('tasks_enabled', '1' if request.form.get('tasks_enabled') == '1' else '0')
             set_setting('excel_enabled', '1' if request.form.get('excel_enabled') == '1' else '0')
             set_setting('phone_edit_enabled', '1' if request.form.get('phone_edit_enabled') == '1' else '0')
+            set_setting('ai_summary_on', '1' if request.form.get('ai_summary_on') == '1' else '0')
         set_setting('yemot_token', request.form.get('yemot_token', ''))
         set_setting('nedarim_mosad_number', request.form.get('nedarim_mosad_number', ''))
         set_setting('nedarim_api_password', request.form.get('nedarim_api_password', ''))
@@ -2458,6 +2467,9 @@ def settings():
         'price_per_5min_phone_edit': get_setting('price_per_5min_phone_edit', ''),
         'excel_enabled': get_setting('excel_enabled', '1'),
         'phone_edit_enabled': get_setting('phone_edit_enabled', '1'),
+        'ai_summary_on': get_setting('ai_summary_on', '0'),
+        'price_per_20min_summary': get_setting('price_per_20min_summary', '0.30'),
+        'price_per_5min_summary': get_setting('price_per_5min_summary', ''),
         'fax_surcharge_5min': get_setting('fax_surcharge_5min', '0.30'),
         'price_per_1000_chars_ocr': get_setting('price_per_1000_chars_ocr', '0.10'),
         'ocr_engine': get_setting('ocr_engine', 'gemini'),
@@ -5944,3 +5956,31 @@ def email_template_preview(key):
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 400
     return jsonify({'ok': True, 'subject': subject, 'html': html})
+
+
+
+@admin_bp.route('/recordings/<int:id>/summary', methods=['POST'])
+@login_required
+def recording_summary(id):
+    """כפתור בכרטיס ההקלטה: יצירת סיכום AI (בחיוב / בחינם) ושליחה ללקוח, או שליחה חוזרת של סיכום קיים."""
+    from services import ai_summary as AS
+    rec = Recording.query.get_or_404(id)
+    customer = rec.customer
+    to = (request.form.get('to') or '').strip() or (rec.delivered_to if rec.delivery_method == 'email' else '') \
+        or (customer.email if customer else '')
+    if rec.summary and rec.summary.strip():
+        if to and '@' in to:
+            AS.send_summary_email(rec, customer, to)
+            flash(f'✔ הסיכום נשלח שוב ל-{to}')
+        return redirect(url_for('admin.recording_detail', id=id))
+    if not (rec.transcript or '').strip():
+        flash('⚠ אין תמלול להקלטה - אי אפשר לסכם')
+        return redirect(url_for('admin.recording_detail', id=id))
+    charge = request.form.get('charge') == '1'
+    if charge and customer and (customer.balance or 0) < AS.cost(customer, rec.duration_seconds) - 1e-9:
+        flash('⚠ אין ללקוח מספיק יתרה לסיכום')
+        return redirect(url_for('admin.recording_detail', id=id))
+    AS.request_async(rec.id, charge=charge, note='' if charge else '', to=to if '@' in (to or '') else None)
+    flash('✨ הסיכום נוצר ברקע ויישלח ללקוח למייל' + (f' ({to})' if to else '') + (' - בחיוב' if charge else ' - בחינם') +
+          '. רעננו בעוד כחצי דקה כדי לראות אותו כאן.')
+    return redirect(url_for('admin.recording_detail', id=id))

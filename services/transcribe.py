@@ -434,13 +434,16 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
                 db.session.commit()
                 P.charge_fax_surcharge(customer, rec.id if rec else None, duration_seconds, delivery_method)
 
+            from services import ai_summary as AS
+            summary, summary_note = AS.for_delivery(rec, customer)
             if delivery_method == 'email':
                 source_filename = rec.source_filename if rec else None
                 from routes.recording_proxy import recording_download_url
                 download_url = recording_download_url(rec.id) if rec else ''
-                _send_email(delivered_to, transcript_fixed, customer, download_url, duration_seconds, source_filename=source_filename)
+                _send_email(delivered_to, transcript_fixed, customer, download_url, duration_seconds, source_filename=source_filename,
+                            summary=summary, summary_note=summary_note)
             elif delivery_method == 'fax':
-                _send_fax(delivered_to, transcript_fixed, customer, duration_seconds, call_id)
+                _send_fax(delivered_to, AS.plain_for_fax(summary) + transcript_fixed, customer, duration_seconds, call_id)
 
             if rec:
                 rec.status = 'delivered'
@@ -592,11 +595,14 @@ def process_pending_recordings(customer_id):
 
                 # שלח למייל/פקס
                 from services.transcribe import _send_email, _send_fax
+                from services import ai_summary as AS
+                summary, summary_note = AS.for_delivery(rec, customer)
                 if rec.delivery_method == 'email' and rec.delivered_to:
                     from routes.recording_proxy import recording_download_url
-                    _send_email(rec.delivered_to, rec.transcript, customer, recording_download_url(rec.id), rec.duration_seconds or 0, is_premium=(rec.transcription_tier == 'premium'))
+                    _send_email(rec.delivered_to, rec.transcript, customer, recording_download_url(rec.id), rec.duration_seconds or 0, is_premium=(rec.transcription_tier == 'premium'),
+                                summary=summary, summary_note=summary_note)
                 elif rec.delivery_method == 'fax' and rec.delivered_to:
-                    _send_fax(rec.delivered_to, rec.transcript, customer, rec.duration_seconds or 0, rec.call_id)
+                    _send_fax(rec.delivered_to, AS.plain_for_fax(summary) + rec.transcript, customer, rec.duration_seconds or 0, rec.call_id)
                 rec.status = 'delivered'          # בלי זה ההקלטה נשארה "שולחת ללקוח" והתריעה כתקועה
                 db.session.commit()
                 continue
@@ -1006,11 +1012,14 @@ def finalize_alefbot_recording(call_id, transcript_text):
                 db.session.commit()
                 P.charge_fax_surcharge(customer, rec.id, duration_seconds, rec.delivery_method)
 
+            from services import ai_summary as AS
+            summary, summary_note = AS.for_delivery(rec, customer)
             if rec.delivery_method == 'email':
                 from routes.recording_proxy import recording_download_url
-                _send_email(rec.delivered_to, transcript_text, customer, recording_download_url(rec.id), duration_seconds, source_filename=rec.source_filename, is_premium=True)
+                _send_email(rec.delivered_to, transcript_text, customer, recording_download_url(rec.id), duration_seconds, source_filename=rec.source_filename, is_premium=True,
+                            summary=summary, summary_note=summary_note)
             elif rec.delivery_method == 'fax':
-                _send_fax(rec.delivered_to, transcript_text, customer, duration_seconds, call_id)
+                _send_fax(rec.delivered_to, AS.plain_for_fax(summary) + transcript_text, customer, duration_seconds, call_id)
 
             rec.status = 'delivered'
             db.session.commit()
@@ -1815,7 +1824,7 @@ def add_no_expand_shift_return(doc):
 
 
 def _build_word_doc(name, duration_str, transcript_fixed, transcript_raw=None, title='תמלול שיחה', call_time=None,
-                    brand=None, items=None, cover_title=None):
+                    brand=None, items=None, cover_title=None, summary=None):
     """brand (אזור המוסד): {'logo': bytes|None, 'title': str, 'subtitle': str} - כותרת עליונה עם לוגו ושם המוסד.
     items: [(כותרת, שורת פרטים, תמלול)] - כמה תמלולים במסמך אחד, כל אחד מעמוד חדש (הורדה מרוכזת)."""
     from docx import Document
@@ -2083,6 +2092,37 @@ def _build_word_doc(name, duration_str, transcript_fixed, transcript_raw=None, t
             add_bottom_border(p_info)
             for run in p_info.runs:
                 set_hebrew_font(run, size=Pt(11))
+
+        # סיכום AI (אם נוצר) - לפני התמלול (services/ai_summary)
+        if summary and idx == 0 and not cover_title:
+            hs = doc.add_heading('✨ סיכום AI', level=1)
+            set_rtl(hs)
+            clear_indent(hs)
+            for run in hs.runs:
+                set_hebrew_font(run)
+            for line in summary.split('\n'):
+                ln = line.strip()
+                if not ln:
+                    continue
+                if ln.startswith('## '):
+                    ph = doc.add_heading(ln[3:], level=2)
+                    set_rtl(ph)
+                    clear_indent(ph)
+                    for run in ph.runs:
+                        set_hebrew_font(run)
+                    continue
+                pp = doc.add_paragraph()
+                set_rtl(pp, justify=not ln.startswith('• '))
+                rr = pp.add_run(ln[2:] if ln.startswith('# ') else ln)
+                set_hebrew_font(rr, size=Pt(14 if ln.startswith('# ') else 12))
+                if ln.startswith('# '):
+                    rr.bold = True
+            pn = doc.add_paragraph()
+            set_rtl(pn)
+            add_bottom_border(pn)
+            rn = pn.add_run('הסיכום נוצר אוטומטית מהתמלול וייתכנו בו טעויות. הנוסח המחייב הוא התמלול המלא.')
+            set_hebrew_font(rn, size=Pt(9))
+            rn.font.color.rgb = RGBColor(0x6b, 0x72, 0x80)
 
         h1 = doc.add_heading('תמלול', level=1 if not cover_title else 2)
         set_rtl(h1)
@@ -2554,14 +2594,19 @@ def handle_fax_delivery_webhook(data):
             log.error(f"handle_fax_delivery_webhook error: {e}")
 
 
-def transcript_email(customer, transcript, rec_url, duration_str, source_filename, is_premium, word_name, today, name):
+def transcript_email(customer, transcript, rec_url, duration_str, source_filename, is_premium, word_name, today, name,
+                     summary=None, summary_note=''):
     """(נושא, HTML) של מייל התמלול - לפי הנוסח בדף "נוסחי מיילים" (services/email_templates, transcript):
     כרטיס Word בולט, כפתור להורדת ההקלטה, ותוכן התמלול בתיבה שנפתחת בריחוף העכבר (services/email_layout)."""
     from services import email_layout as L
     from services import email_templates as ET
+    from services import ai_summary as AS
     blocks = {'סוג_תמלול': L.badge(is_premium), 'קובץ_וורד': L.attachment_box(word_name),
               'כפתור_הקלטה': L.recording_button(rec_url) if (not source_filename and rec_url) else '',
-              'תמלול': L.transcript_box(transcript)}
+              'תמלול': L.transcript_box(transcript),
+              'סיכום': (AS.to_html(summary) if summary else AS.note_html(summary_note))}
+    if blocks['סיכום'] and '[[סיכום]]' not in ET.current('transcript')[1]:
+        blocks['תמלול'] = blocks['סיכום'] + blocks['תמלול']   # נוסח שנערך לפני שהיה סיכום - בכל זאת מופיע
     vars_ = {'שם': name, 'שם_פרטי': ET.first_name(customer), 'טלפון': getattr(customer, 'phone', '') or '',
              'קובץ': source_filename or '', 'כותרת': source_filename or name, 'תאריך': today, 'משך': duration_str,
              'דקות': duration_str.split(':')[0],
@@ -2569,7 +2614,8 @@ def transcript_email(customer, transcript, rec_url, duration_str, source_filenam
     return ET.mail('transcript', vars_, blocks, phone=getattr(customer, 'phone', None), document=True)
 
 
-def _send_email(to, transcript, customer, rec_url, duration_seconds, source_filename=None, is_premium=False):
+def _send_email(to, transcript, customer, rec_url, duration_seconds, source_filename=None, is_premium=False,
+                summary=None, summary_note=''):
     if _is_system_inbound_address(to):
         log.error(f"חסימת שליחת מייל תמלול לכתובת המערכת עצמה ({to}) - מניעת לולאה")
         return
@@ -2594,7 +2640,7 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
                 brand = brand_of(inst)
         except Exception:
             log.exception('Word: טעינת מיתוג המוסד נכשלה')
-        word_bytes = _build_word_doc(name, duration_str, transcript, title=title, brand=brand)
+        word_bytes = _build_word_doc(name, duration_str, transcript, title=title, brand=brand, summary=summary)
         word_b64 = base64.b64encode(word_bytes).decode('utf-8')
 
         from html import escape as _esc
@@ -2605,7 +2651,7 @@ def _send_email(to, transcript, customer, rec_url, duration_seconds, source_file
         first_name = (customer.name or '').split()[0] if customer is not None and getattr(customer, 'name', None) else ''
         word_name = f'תמלול_{name}.docx'
         subject, html = transcript_email(customer, transcript, rec_url, duration_str, source_filename, is_premium,
-                                         word_name, today, name)
+                                         word_name, today, name, summary=summary, summary_note=summary_note)
 
         sg = sendgrid.SendGridAPIClient(api_key=os.environ.get('SENDGRID_API_KEY'))
         message = Mail(

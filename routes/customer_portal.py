@@ -790,6 +790,8 @@ def transcribe():
             .order_by(Recording.created_at.desc()).limit(25).all())
     d = _defaults(current_user)
     return render_template('customer/transcribe.html', recs=recs, d=d, unit=P.unit_minutes(current_user),
+                           summary_on=__import__('services.ai_summary', fromlist=['x']).enabled_for(current_user),
+                           summary_price=P.unit_price(current_user, 'summary'),
                            price_basic='%.2f' % P.unit_price(current_user, 'basic'),
                            price_premium='%.2f' % P.unit_price(current_user, 'premium'))
 
@@ -827,6 +829,9 @@ def transcribe_upload():
     output_language = 'original' if request.form.get('output_language') == 'original' else 'he'
     rec = Recording(customer_id=c.id, call_id=f"web_{uuid.uuid4().hex[:12]}", status='processing',
                     source_filename=name, transcription_tier=tier, language=language, output_language=output_language)
+    from services import ai_summary as AS
+    if AS.enabled_for(c):
+        rec.want_summary = (request.form.get('summary') == '1') if 'summary' in request.form else AS.default_on(c)
     db.session.add(rec)
     db.session.commit()
     from app import app as flask_app
@@ -834,6 +839,20 @@ def transcribe_upload():
     threading.Thread(target=_process_student_upload, args=(flask_app, rec.id, local_path, link or None),
                      kwargs={'send': bool(request.form.get('send_email'))}, daemon=True).start()
     return jsonify({'recordingId': rec.id, 'name': name})
+
+
+@customer_bp.route('/summary/<int:rec_id>', methods=['POST'])
+@customer_login_required
+def summary_request(rec_id):
+    """כפתור "סיכום AI" ליד תמלול: קיים - נשלח שוב למייל בחינם; אין - נוצר בתשלום ונשלח למייל."""
+    from services import document_history as dh
+    r = dh.request_summary(current_user, rec_id, confirm=True)
+    msgs = {'sent': 'הסיכום נשלח שוב למייל שלך', 'queued': 'הסיכום בהכנה - יגיע למייל שלך בעוד כחצי דקה',
+            'no_balance': 'אין מספיק יתרה לסיכום. טענו יתרה ונסו שוב', 'no_email': 'אין כתובת מייל בחשבון לשליחת הסיכום',
+            'off': 'הסיכום עוד לא זמין', 'not_found': 'התמלול לא נמצא'}
+    ok = r.get('status') in ('sent', 'queued')
+    return (jsonify({'ok': True, 'message': msgs[r['status']]}) if ok
+            else (jsonify({'error': msgs.get(r.get('status'), 'לא הצלחנו ליצור סיכום')}), 400))
 
 
 @customer_bp.route('/transcribe/status/<int:rec_id>')
@@ -1022,7 +1041,8 @@ def _defaults(c):
     ds = ds if isinstance(ds, dict) else {}
     return {'tier': 'premium' if ds.get('tier') == 'premium' else 'gemini',
             'language': ds.get('language') if ds.get('language') in ('he', 'yi', 'en') else 'he',
-            'output_language': ds.get('output_language') if ds.get('output_language') in ('he', 'yi', 'en', 'original') else 'he'}
+            'output_language': ds.get('output_language') if ds.get('output_language') in ('he', 'yi', 'en', 'original') else 'he',
+            'summary': bool(ds.get('summary'))}
 
 
 @customer_bp.route('/settings')
@@ -1038,6 +1058,9 @@ def settings():
     return render_template('customer/settings.html', c=c, acc=acc, d=_defaults(c), devices=devices, logins=logins,
                            cur_dev=cur_dev.id if cur_dev else None, phones=all_phones(c), loc=_loc,
                            phone_link_on=__import__('services.phone_link', fromlist=['x']).enabled_for(c.phone),
+                           summary_on=__import__('services.ai_summary', fromlist=['x']).enabled_for(c),
+                           summary_price='%.2f' % __import__('services.pricing', fromlist=['x']).unit_price(c, 'summary'),
+                           summary_unit=__import__('services.pricing', fromlist=['x']).unit_minutes(c),
                            google_on=bool(os.environ.get('GOOGLE_OAUTH_CLIENT_ID')),
                            pending_email=acc.code_target if acc.code_purpose == 'email' and acc.code_expires
                            and acc.code_expires > datetime.utcnow() else None)
@@ -1071,6 +1094,8 @@ def settings_phone():
         return _err('אופן קבלה לא תקין')
     if method == 'fax' and not (c.fax or '').strip():
         return _err('כדי לקבל בפקס צריך קודם לשמור מספר פקס')
+    from services import ai_summary as AS
+    new['summary'] = bool(f.get('summary')) if 'summary' in f else AS.default_on(c)
     c.default_settings = new
     c.delivery_method = method
     db.session.commit()
