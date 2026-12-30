@@ -20,30 +20,54 @@ import time
 log = logging.getLogger(__name__)
 _last = [0.0]
 
+# (תנאי, סיבה שנשמרת ב-customers.activated_reason) - לפי הסדר: הסיבה הראשונה שמתאימה
 _COND = [
-    "(coalesce(trim(c.name), '') <> '' OR coalesce(trim(c.email), '') <> '' OR coalesce(trim(c.fax), '') <> '')",
-    "(coalesce(c.balance, 0) <> 0 OR coalesce(c.self_funded, 0) <> 0)",
-    "(c.is_blocked IS TRUE OR c.institution_id IS NOT NULL OR c.is_institution_self IS TRUE)",
-    "(c.default_settings IS NOT NULL OR coalesce(c.transcribe_terms, '') <> '' OR coalesce(c.tzintuk_list, '') <> '')",
-    "EXISTS (SELECT 1 FROM recordings x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM transactions x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM ocr_results x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM conversation_threads x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM outgoing_emails x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM customer_tasks x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM customer_phones x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM customer_contacts x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM customer_accounts x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM voice_messages x WHERE x.customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM incoming_faxes x WHERE x.assigned_customer_id = c.id)",
-    "EXISTS (SELECT 1 FROM manager_messages x WHERE x.phone = c.phone)",
+    ("EXISTS (SELECT 1 FROM recordings x WHERE x.customer_id = c.id)", 'הקליט / שלח קובץ לתמלול'),
+    ("EXISTS (SELECT 1 FROM transactions x WHERE x.customer_id = c.id AND x.type = 'charge')", 'טען ארנק'),
+    ("EXISTS (SELECT 1 FROM ocr_results x WHERE x.customer_id = c.id)", 'שלח כתב יד'),
+    ("EXISTS (SELECT 1 FROM outgoing_emails x WHERE x.customer_id = c.id)", 'שלח מייל מהטלפון'),
+    ("coalesce(trim(c.email), '') <> ''", 'השאיר כתובת מייל'),
+    ("coalesce(trim(c.fax), '') <> ''", 'השאיר מספר פקס'),
+    ("coalesce(trim(c.name), '') <> ''", 'השאיר שם'),
+    ("(coalesce(c.balance, 0) <> 0 OR coalesce(c.self_funded, 0) <> 0)", 'יש לו יתרה'),
+    ("EXISTS (SELECT 1 FROM transactions x WHERE x.customer_id = c.id)", 'זיכוי / חיוב ידני'),
+    ("c.institution_id IS NOT NULL OR c.is_institution_self IS TRUE", 'משויך למוסד'),
+    ("c.is_blocked IS TRUE", 'נחסם ע"י המנהל'),
+    ("c.default_settings IS NOT NULL", 'שינה ברירת מחדל להקלטה (שלוחה 2 ← 4)'),
+    ("coalesce(c.transcribe_terms, '') <> ''", 'הגדיר מונחים לתמלול'),
+    ("coalesce(c.tzintuk_list, '') <> ''", 'רשימת צינתוקים'),
+    ("EXISTS (SELECT 1 FROM conversation_threads x WHERE x.customer_id = c.id)", 'התכתבות עם השירות'),
+    ("EXISTS (SELECT 1 FROM manager_messages x WHERE x.phone = c.phone)", 'השאיר הודעה למנהל'),
+    ("EXISTS (SELECT 1 FROM customer_accounts x WHERE x.customer_id = c.id)", 'נרשם לאזור האישי'),
+    ("EXISTS (SELECT 1 FROM customer_contacts x WHERE x.customer_id = c.id)", 'הוסיף אנשי קשר'),
+    ("EXISTS (SELECT 1 FROM customer_phones x WHERE x.customer_id = c.id)", 'טלפון נוסף'),
+    ("EXISTS (SELECT 1 FROM customer_tasks x WHERE x.customer_id = c.id)", 'משימה בכרטיס'),
+    ("EXISTS (SELECT 1 FROM voice_messages x WHERE x.customer_id = c.id)", 'הודעה קולית אישית'),
+    ("EXISTS (SELECT 1 FROM incoming_faxes x WHERE x.assigned_customer_id = c.id)", 'פקס נכנס ששויך אליו'),
 ]
+
+# מקש בתפריט הראשי -> מה הוא (לסיבה "הקיש X")
+MENU = {'1': 'הקלטה לתמלול', '2': 'אפשרויות - ארנק, עדכון פרטים, מחירון', '4': 'הקלטה מהירה',
+        '5': 'הוראות שליחה במייל', '6': 'הוראות כתב יד', '8': 'מסמכים קודמים', '9': 'הודעה למנהל',
+        '0': 'תפריט מנהל'}
+UNKNOWN = 'הקיש בתפריט הטלפוני (לפני שהתחלנו לרשום איזה מקש)'
 
 
 def statements():
-    """פקודת UPDATE לכל תנאי בנפרד - טבלה שחסרה (בפיתוח) לא מפילה את האחרות."""
-    return [f"UPDATE customers c SET activated_at = coalesce(c.created_at, now()) "
-            f"WHERE c.activated_at IS NULL AND {cond}" for cond in _COND]
+    """פקודת UPDATE לכל תנאי בנפרד - טבלה שחסרה (בפיתוח) לא מפילה את האחרות.
+    גם הסיבה נשמרת, ולקוחות קיימים בלי סיבה (רטרואקטיבי) מקבלים את הסיבה הראשונה שמתאימה להם;
+    מי שלא מתאים לשום תנאי - נכנס בהקשה בתפריט, לפני שרשמנו איזו."""
+    out = []
+    for cond, why in _COND:
+        w = why.replace("'", "''")
+        out.append(f"UPDATE customers c SET activated_at = coalesce(c.created_at, now()), activated_reason = '{w}' "
+                   f"WHERE c.activated_at IS NULL AND ({cond})")
+        out.append(f"UPDATE customers c SET activated_reason = '{w}' "
+                   f"WHERE c.activated_at IS NOT NULL AND c.activated_reason IS NULL AND ({cond})")
+    u = UNKNOWN.replace("'", "''")
+    out.append(f"UPDATE customers c SET activated_reason = '{u}' "
+               f"WHERE c.activated_at IS NOT NULL AND c.activated_reason IS NULL")
+    return out
 
 
 def activate_pending(force=False):
@@ -63,8 +87,14 @@ def activate_pending(force=False):
         log.info(f'activate_pending: {n} מתקשרים עברו ללקוחות')
 
 
-def mark_active(customer):
-    """סימון ידני / מה-IVR. לא עושה commit."""
+def mark_active(customer, reason=None):
+    """סימון ידני / מה-IVR (עם הסיבה). לא עושה commit."""
     from datetime import datetime
     if customer and not customer.activated_at:
         customer.activated_at = datetime.utcnow()
+        customer.activated_reason = (reason or 'סומן ידנית')[:200]
+
+
+def menu_reason(choice):
+    choice = str(choice or '').strip()
+    return f'הקיש {choice} בתפריט הראשי ({MENU[choice]})' if choice in MENU else 'הקיש בתפריט הטלפוני'

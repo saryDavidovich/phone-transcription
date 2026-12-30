@@ -222,10 +222,10 @@ def customer_active(phone):
     """ה-IVR מדווח שהמתקשר הקיש בתפריט (ניסה לעשות משהו, גם אם לא הצליח) - מעכשיו הוא "לקוח"
     ולא רק "מתקשר" (services/customer_activity.py)."""
     from services.customer_phones import find_customer_by_phone
-    from services.customer_activity import mark_active
+    from services.customer_activity import mark_active, menu_reason
     c = find_customer_by_phone(phone)
     if c and not c.activated_at:
-        mark_active(c)
+        mark_active(c, menu_reason((request.get_json(silent=True) or {}).get('choice')))
         db.session.commit()
     return jsonify({'ok': True})
 

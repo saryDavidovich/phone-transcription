@@ -640,6 +640,7 @@ def _migrate_db():
         "UPDATE voice_message_heard SET listened_at = COALESCE(heard_at, now()); END IF; END $$",
         "ALTER TABLE voice_message_heard ADD COLUMN IF NOT EXISTS announced INTEGER DEFAULT 0",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS admin_note TEXT",
+        "ALTER TABLE customers ADD COLUMN IF NOT EXISTS activated_reason VARCHAR(200)",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS want_summary BOOLEAN",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS transcript_speakers TEXT",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS speaker_roles TEXT",

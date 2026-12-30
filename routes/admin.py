@@ -5523,7 +5523,7 @@ def callers_action():
         return redirect(back)
     if act == 'activate':
         for c in rows:
-            mark_active(c)
+            mark_active(c, "הועבר ללקוחות ידנית ע\"י המנהל")
         db.session.commit()
         flash(f'✔ {len(rows)} מתקשרים הועברו ללקוחות')
     elif act == 'delete':

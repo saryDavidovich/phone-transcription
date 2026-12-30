@@ -112,6 +112,7 @@
         <dt>משלוח</dt><dd>{{ {'email': 'מייל', 'fax': 'פקס', 'none': 'ללא'}.get(customer.delivery_method, customer.delivery_method or 'מייל') }} <a class="ed" onclick="cdEdit('f-delivery')">✏️</a></dd>
         <dt>מחירון</dt><dd>חיוב {{ billing.label }} <a class="ed" onclick="cdEdit('billing')">✏️</a></dd>
         <dt>הצטרף</dt><dd>{{ customer.created_at | il_time('%d/%m/%Y') }}{% if customer.activated_at %} · לקוח מ-{{ customer.activated_at | il_time('%d/%m/%y') }}{% endif %}</dd>
+        {% if customer.activated_reason %}<dt>לקוח כי</dt><dd>{{ customer.activated_reason }}</dd>{% endif %}
         {% if ad_info %}<dt>מקור</dt><dd>📣 {{ ad_info.name }}{% if not ad_info.manual %} <span class="cd-muted">(משוער)</span>{% endif %} <a class="ed" onclick="cdEdit('f-adsource')">✏️</a></dd>{% endif %}
         <dt>מוסד</dt><dd>{{ customer.institution.name if customer.institution else '—' }} <a class="ed" onclick="cdEdit('sec-institution')">✏️</a></dd>
         <dt>אזור אישי</dt><dd>{% if portal.enabled %}פעיל{% if portal.google %} · Google{% endif %}{% if portal.last %} · נכנס {{ dash_ago(portal.last) }}{% endif %}{% if portal.locked %} · <span style="color:#ef4444">נעול</span>{% endif %}{% else %}<span class="cd-muted">לא פעיל</span>{% endif %} <a class="ed" onclick="cdEdit('sec-portal')">✏️</a></dd>
