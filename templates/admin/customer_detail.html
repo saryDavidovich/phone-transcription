@@ -45,9 +45,9 @@
     <span>יתרה</span><b>₪{{ "%.2f"|format(customer.balance) }}</b>
   </div>
   <div class="cd-acts">
-    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('money','sec-credit')">➕➖ זיכוי / חיוב</button>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('comm','sec-newthread')">💬 הודעה ללקוח</button>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('tasks','sec-mytasks');setTimeout(function(){var t=document.querySelector('#myTaskForm textarea');if(t)t.focus()},250)">🔔 תזכיר לי לחזור אליו</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('money','sec-credit')" title="זיכוי או חיוב ידני">± זיכוי / חיוב</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('comm','sec-newthread')" title="שיחה חדשה עם הלקוח">💬 הודעה</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('tasks','sec-mytasks');setTimeout(function(){var t=document.querySelector('#myTaskForm textarea');if(t)t.focus()},250)" title="תזכיר לי לחזור אליו">🔔 לחזור אליו</button>
     <details class="cd-more">
       <summary class="btn btn-ghost btn-sm" title="עוד">⋯</summary>
       <div class="cd-more-menu">
@@ -85,16 +85,25 @@
 {% if dash %}
   {% if dash.attention %}
   <div class="cd-att">
-    <div class="cd-att-h">דורש תשומת לב</div>
+    <b>דורש תשומת לב:</b>
     {% for icon, text, tab, anchor in dash.attention %}
-    <button type="button" class="cd-att-row" onclick="cdTab('{{ tab }}'{% if anchor %}, '{{ anchor[1:] }}'{% endif %})"><span>{{ icon }}</span><span>{{ text }}</span><span class="go">←</span></button>
+    <button type="button" onclick="cdTab('{{ tab }}'{% if anchor %}, '{{ anchor[1:] }}'{% endif %})">{{ icon }} {{ text }}</button>
     {% endfor %}
   </div>
   {% endif %}
 
+  {% set s = dash.stats %}
+  <div class="cd-tiles">
+    <button type="button" onclick="cdTab('money')"><span>יתרה</span><b class="{{ 'red' if s.balance < 5 }}">₪{{ "%.2f"|format(s.balance) }}</b><small>שילם ₪{{ "%.0f"|format(s.paid) }} · {{ s.loads }} טעינות</small></button>
+    <button type="button" onclick="cdTab('money')"><span>הוצאה</span><b>₪{{ "%.2f"|format(s.spent) }}</b><small>חודש אחרון ₪{{ "%.2f"|format(s.spent_30) }} · ממוצע ₪{{ "%.0f"|format(s.per_month) }}</small></button>
+    <button type="button" onclick="cdTab('recordings')"><span>הקלטות</span><b>{{ s.recs }}</b><small>{{ s.minutes }} דק׳{% if s.last_rec %} · {{ dash_ago(s.last_rec) }}{% endif %}</small></button>
+    <button type="button" onclick="cdTab('writing')"><span>כתבי יד</span><b>{{ s.ocr + s.manuscripts }}</b><small>{{ s.ocr }} זיהוי · {{ s.manuscripts }} הקראה</small></button>
+    <button type="button" onclick="cdTab('calls')"><span>חיוגים</span><b>{{ s.calls }}</b><small>{% if s.last_call %}אחרון {{ dash_ago(s.last_call) }}{% else %}—{% endif %}</small></button>
+  </div>
+
   <div class="cd-dash">
     <div class="cd-card cd-info">
-      <div class="cd-card-h">פרטי הלקוח <span class="cd-muted" style="font-weight:400">· {{ st.why }}</span></div>
+      <div class="cd-card-h">פרטי הלקוח</div>
       <dl>
         <dt>שם</dt><dd>{{ customer.name or '—' }} <a class="ed" onclick="cdEdit('f-name')">✏️</a></dd>
         <dt>טלפון</dt><dd><span dir="ltr">{{ customer.phone }}</span>{% for p in customer.extra_phones %} · <span dir="ltr">{{ p.phone }}</span>{% endfor %} <a class="ed" onclick="cdEdit('extra-phones')">✏️</a></dd>
@@ -102,50 +111,40 @@
         <dt>פקס</dt><dd>{{ customer.fax or '—' }} <a class="ed" onclick="cdEdit('f-fax')">✏️</a></dd>
         <dt>משלוח</dt><dd>{{ {'email': 'מייל', 'fax': 'פקס', 'none': 'ללא'}.get(customer.delivery_method, customer.delivery_method or 'מייל') }} <a class="ed" onclick="cdEdit('f-delivery')">✏️</a></dd>
         <dt>מחירון</dt><dd>חיוב {{ billing.label }} <a class="ed" onclick="cdEdit('billing')">✏️</a></dd>
-        <dt>הצטרף</dt><dd>{{ customer.created_at | il_time('%d/%m/%Y') }}{% if customer.activated_at %} · לקוח מ-{{ customer.activated_at | il_time('%d/%m/%Y') }}{% endif %}</dd>
+        <dt>הצטרף</dt><dd>{{ customer.created_at | il_time('%d/%m/%Y') }}{% if customer.activated_at %} · לקוח מ-{{ customer.activated_at | il_time('%d/%m/%y') }}{% endif %}</dd>
         {% if ad_info %}<dt>מקור</dt><dd>📣 {{ ad_info.name }}{% if not ad_info.manual %} <span class="cd-muted">(משוער)</span>{% endif %} <a class="ed" onclick="cdEdit('f-adsource')">✏️</a></dd>{% endif %}
         <dt>מוסד</dt><dd>{{ customer.institution.name if customer.institution else '—' }} <a class="ed" onclick="cdEdit('sec-institution')">✏️</a></dd>
         <dt>אזור אישי</dt><dd>{% if portal.enabled %}פעיל{% if portal.google %} · Google{% endif %}{% if portal.last %} · נכנס {{ dash_ago(portal.last) }}{% endif %}{% if portal.locked %} · <span style="color:#ef4444">נעול</span>{% endif %}{% else %}<span class="cd-muted">לא פעיל</span>{% endif %} <a class="ed" onclick="cdEdit('sec-portal')">✏️</a></dd>
-        <dt>פעילות אחרונה</dt><dd>{{ dash.last_ago or '—' }}</dd>
+        <dt>פעילות</dt><dd>{{ dash.last_ago or '—' }} · <span class="cd-muted">{{ st.why }}</span></dd>
       </dl>
     </div>
 
-    <div class="cd-card cd-note">
-      <div class="cd-card-h">📝 הערה פנימית <span class="cd-muted" style="font-weight:400">· רק אתה רואה</span></div>
-      <textarea id="cdNote" placeholder="למשל: מעדיף פקס, רב של ישיבה, לתת יחס מיוחד...">{{ customer.admin_note or '' }}</textarea>
-      <div class="cd-muted" id="cdNoteMsg" style="font-size:12px">נשמר אוטומטית</div>
-    </div>
-  </div>
-
-  {% set s = dash.stats %}
-  <div class="cd-tiles">
-    <button type="button" onclick="cdTab('money')"><span>יתרה</span><b class="{{ 'red' if s.balance < 5 }}">₪{{ "%.2f"|format(s.balance) }}</b><small>שילם עד היום ₪{{ "%.0f"|format(s.paid) }} ({{ s.loads }} טעינות)</small></button>
-    <button type="button" onclick="cdTab('money')"><span>הוצאה</span><b>₪{{ "%.2f"|format(s.spent) }}</b><small>החודש האחרון ₪{{ "%.2f"|format(s.spent_30) }} · ממוצע ₪{{ "%.0f"|format(s.per_month) }}/חודש</small></button>
-    <button type="button" onclick="cdTab('recordings')"><span>הקלטות</span><b>{{ s.recs }}</b><small>{{ s.minutes }} דקות{% if s.last_rec %} · אחרונה {{ dash_ago(s.last_rec) }}{% endif %}</small></button>
-    <button type="button" onclick="cdTab('writing')"><span>כתבי יד</span><b>{{ s.ocr + s.manuscripts }}</b><small>{{ s.ocr }} זיהוי · {{ s.manuscripts }} הקראה</small></button>
-    <button type="button" onclick="cdTab('calls')"><span>חיוגים</span><b>{{ s.calls }}</b><small>{% if s.last_call %}אחרון {{ dash_ago(s.last_call) }}{% else %}—{% endif %}</small></button>
-  </div>
-
-  <div class="cd-dash">
-    <div class="cd-card">
-      <div class="cd-card-h">שימוש ב-12 החודשים האחרונים <span class="cd-muted" style="font-weight:400">· הוצאה בש״ח (בריחוף: דקות)</span></div>
-      <div class="cd-chart">
-        {% for m in dash.monthly %}
-        <div class="col" title="{{ m.label }} {{ m.year }}: ₪{{ '%.2f'|format(m.spend) }} · {{ m.minutes }} דקות">
-          <div class="v">{% if m.spend %}{{ '%.0f'|format(m.spend) if m.spend >= 10 else '%.1f'|format(m.spend) }}{% endif %}</div>
-          <div class="bar" style="height:{{ m.h if m.spend else 0 }}%"></div>
-          <div class="l">{{ m.label }}</div>
+    <div class="cd-mid">
+      <div class="cd-card">
+        <div class="cd-card-h">הוצאה ב-12 חודשים <span class="cd-muted" style="font-weight:400">(בריחוף: דקות)</span></div>
+        <div class="cd-chart">
+          {% for m in dash.monthly %}
+          <div class="col" title="{{ m.label }} {{ m.year }}: ₪{{ '%.2f'|format(m.spend) }} · {{ m.minutes }} דקות">
+            <div class="v">{% if m.spend %}{{ '%.0f'|format(m.spend) if m.spend >= 10 else '%.1f'|format(m.spend) }}{% endif %}</div>
+            <div class="bar" style="height:{{ m.h if m.spend else 0 }}%"></div>
+            <div class="l">{{ m.label }}</div>
+          </div>
+          {% endfor %}
         </div>
-        {% endfor %}
+      </div>
+      <div class="cd-card cd-note">
+        <div class="cd-card-h">📝 הערה פנימית <span class="cd-muted" style="font-weight:400;font-size:12px">· רק אתה רואה <span id="cdNoteMsg"></span></span></div>
+        <textarea id="cdNote" placeholder="למשל: מעדיף פקס, רב של ישיבה, לתת יחס מיוחד...">{{ customer.admin_note or '' }}</textarea>
       </div>
     </div>
-    <div class="cd-card">
+
+    <div class="cd-card cd-tlcard">
       <div class="cd-card-h">מה קרה לאחרונה</div>
       {% if dash.timeline %}
       <ul class="cd-tl">
         {% for e in dash.timeline %}
-        <li{% if e.href and not e.href.startswith('#') %} onclick="location='{{ e.href }}'"{% else %} onclick="cdTab('{{ e.tab }}'{% if e.href %}, '{{ e.href[1:] }}'{% endif %})"{% endif %}>
-          <span class="i">{{ e.icon }}</span><span class="t">{{ e.text }}</span><span class="w" title="{{ e.at | il_time }}">{{ e.ago }}</span>
+        <li{% if e.href and not e.href.startswith('#') %} onclick="location='{{ e.href }}'"{% else %} onclick="cdTab('{{ e.tab }}'{% if e.href %}, '{{ e.href[1:] }}'{% endif %})"{% endif %} title="{{ e.text }} · {{ e.at | il_time }}">
+          <span class="i">{{ e.icon }}</span><span class="t">{{ e.text }}</span><span class="w">{{ e.ago }}</span>
         </li>
         {% endfor %}
       </ul>
@@ -1056,25 +1055,26 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
   .cd-sec[open]>summary{border-bottom:1px solid var(--border,#2d3561)}
   .cd-sec>*:not(summary){margin:12px !important}
   /* ---------- כותרת, לשוניות וסקירה ---------- */
-  .cd-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+  .cd-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-6px 0 6px}
   .cd-id{flex:1;min-width:220px}
-  .cd-name{font-size:24px;font-weight:800;line-height:1.2}
-  .cd-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px;font-size:13px}
+  .cd-id{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .cd-name{font-size:19px;font-weight:800;line-height:1.2}
+  .cd-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
   .cd-phone{font-weight:700;color:var(--text2)}
   .cd-muted{color:var(--text2)}
   .cd-pill{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:700}
   .cd-green{background:rgba(16,185,129,.15);color:#10b981}.cd-blue{background:rgba(59,130,246,.15);color:#60a5fa}
   .cd-amber{background:rgba(245,158,11,.15);color:#f59e0b}.cd-red{background:rgba(239,68,68,.15);color:#ef4444}
   .cd-gray{background:rgba(148,163,184,.15);color:#94a3b8}
-  .cd-bal{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 16px;cursor:pointer;text-align:center}
-  .cd-bal span{display:block;font-size:12px;color:var(--text2)}.cd-bal b{font-size:22px;color:#10b981}.cd-bal.low b{color:#ef4444}
+  .cd-bal{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:3px 12px;cursor:pointer;display:flex;align-items:baseline;gap:6px}
+  .cd-bal span{font-size:12px;color:var(--text2)}.cd-bal b{font-size:17px;color:#10b981}.cd-bal.low b{color:#ef4444}
   .cd-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .cd-more{position:relative}.cd-more>summary{list-style:none;cursor:pointer}.cd-more>summary::-webkit-details-marker{display:none}
   .cd-more-menu{position:absolute;left:0;top:110%;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;min-width:170px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
   .cd-more-menu button{display:block;width:100%;text-align:right;background:none;border:none;color:var(--text);padding:8px 10px;border-radius:7px;cursor:pointer;font-size:14px}
   .cd-more-menu button:hover{background:var(--surface2)}
-  .cd-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:14px;position:sticky;top:0;z-index:20;background:var(--bg,#0f1120);padding-top:4px}
-  .cd-tabs button{position:relative;background:none;border:none;border-bottom:3px solid transparent;color:var(--text2);padding:9px 13px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .cd-tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:10px;position:sticky;top:0;z-index:20;background:var(--bg,#0f1120)}
+  .cd-tabs button{position:relative;background:none;border:none;border-bottom:3px solid transparent;color:var(--text2);padding:6px 10px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
   .cd-tabs button:hover{color:var(--text)}
   .cd-tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
   .cd-tabs .n{font-size:11px;background:var(--surface2);border-radius:9px;padding:1px 6px;margin-right:3px;color:var(--text2)}
@@ -1086,32 +1086,37 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
   .cd-panes>.cd-sec{display:none}
   .cd-panes>.cd-sec.cd-on{display:block}
   .cd-pane{display:none}.cd-pane.cd-on{display:block}
-  .cd-att{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.35);border-radius:12px;padding:8px 10px;margin-bottom:14px}
-  .cd-att-h{font-weight:700;font-size:13px;color:#ef4444;margin:2px 6px 6px}
-  .cd-att-row{display:flex;gap:10px;align-items:center;width:100%;background:none;border:none;color:var(--text);text-align:right;padding:7px 6px;border-radius:8px;cursor:pointer;font-size:14px}
-  .cd-att-row:hover{background:var(--surface2)}.cd-att-row .go{margin-right:auto;color:var(--text2)}
-  .cd-dash{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
-  @media (max-width:900px){.cd-dash{grid-template-columns:1fr}}
-  .cd-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
-  .cd-card-h{font-weight:700;margin-bottom:10px}
-  .cd-info dl{display:grid;grid-template-columns:110px 1fr;gap:7px 10px;margin:0;font-size:14px}
-  .cd-info dt{color:var(--text2)}.cd-info dd{margin:0;word-break:break-word}
-  .cd-info .ed{cursor:pointer;opacity:.45;margin-right:4px;text-decoration:none;font-size:13px}.cd-info .ed:hover{opacity:1}
-  .cd-note textarea{width:100%;box-sizing:border-box;min-height:190px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:inherit;font-size:14px;line-height:1.7;resize:vertical}
-  .cd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
-  .cd-tiles button{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;text-align:right;color:var(--text);cursor:pointer}
+  .cd-att{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:5px 10px;margin-bottom:8px;font-size:13px}
+  .cd-att b{color:#ef4444}
+  .cd-att button{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:2px 10px;cursor:pointer;font-size:12.5px}
+  .cd-att button:hover{border-color:var(--accent)}
+  .cd-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+  @media (max-width:900px){.cd-tiles{grid-template-columns:repeat(2,1fr)}}
+  .cd-tiles button{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 10px;text-align:right;color:var(--text);cursor:pointer;min-width:0}
   .cd-tiles button:hover{border-color:var(--accent)}
-  .cd-tiles span{display:block;font-size:12px;color:var(--text2)}.cd-tiles b{display:block;font-size:22px;margin:2px 0}.cd-tiles b.red{color:#ef4444}
-  .cd-tiles small{color:var(--text2);font-size:12px}
-  .cd-chart{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:6px}
+  .cd-tiles span{font-size:12px;color:var(--text2)}.cd-tiles b{font-size:18px;margin-right:6px}.cd-tiles b.red{color:#ef4444}
+  .cd-tiles small{display:block;color:var(--text2);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cd-dash{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch}
+  @media (max-width:1100px){.cd-dash{grid-template-columns:1fr 1fr}.cd-tlcard{grid-column:1/-1}}
+  @media (max-width:700px){.cd-dash{grid-template-columns:1fr}}
+  .cd-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0}
+  .cd-card-h{font-weight:700;font-size:13.5px;margin-bottom:6px}
+  .cd-mid{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .cd-info dl{display:grid;grid-template-columns:72px 1fr;gap:3px 8px;margin:0;font-size:13px;line-height:1.45}
+  .cd-info dt{color:var(--text2)}.cd-info dd{margin:0;word-break:break-word;min-width:0}
+  .cd-info .ed{cursor:pointer;opacity:.45;margin-right:3px;text-decoration:none;font-size:12px}.cd-info .ed:hover{opacity:1}
+  .cd-note{flex:1;display:flex;flex-direction:column}
+  .cd-note textarea{flex:1;width:100%;box-sizing:border-box;min-height:70px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;line-height:1.5;resize:vertical}
+  .cd-chart{display:flex;align-items:flex-end;gap:4px;height:100px}
   .cd-chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
-  .cd-chart .bar{width:70%;max-width:30px;background:var(--accent);border-radius:4px 4px 0 0;min-height:0}
-  .cd-chart .v{font-size:10px;color:var(--text2);margin-bottom:2px;white-space:nowrap}
-  .cd-chart .l{font-size:10.5px;color:var(--text2);margin-top:4px;white-space:nowrap}
-  .cd-tl{list-style:none;margin:0;padding:0}
-  .cd-tl li{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border);font-size:13.5px;cursor:pointer;border-radius:6px}
+  .cd-chart .bar{width:70%;max-width:22px;background:var(--accent);border-radius:3px 3px 0 0;min-height:0}
+  .cd-chart .v{font-size:9.5px;color:var(--text2);white-space:nowrap}
+  .cd-chart .l{font-size:9.5px;color:var(--text2);margin-top:2px;white-space:nowrap}
+  .cd-tlcard{display:flex;flex-direction:column}
+  .cd-tl{list-style:none;margin:0;padding:0;overflow-y:auto;max-height:272px}
+  .cd-tl li{display:flex;gap:6px;align-items:center;padding:3px 2px;border-bottom:1px solid var(--border);font-size:12.5px;cursor:pointer;border-radius:5px}
   .cd-tl li:last-child{border-bottom:none}.cd-tl li:hover{background:var(--surface2)}
-  .cd-tl .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cd-tl .w{color:var(--text2);font-size:12px;white-space:nowrap}
+  .cd-tl .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cd-tl .w{color:var(--text2);font-size:11px;white-space:nowrap}
   .cd-flash{animation:cdfl 1.6s ease}
   @keyframes cdfl{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
   .lazy-ph{display:flex;align-items:center;gap:10px;color:var(--text2);font-size:13px;padding:14px 4px}
