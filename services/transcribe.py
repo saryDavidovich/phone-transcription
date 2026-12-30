@@ -333,13 +333,14 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
                         return
 
                 _progress_local.call_id = call_id
-                # זיהוי דוברים - רק כשהלקוח ביקש סיכום AI (הסימונים לא מגיעים לתמלול שלו, רק לסיכום)
+                # זיהוי דוברים - בכל תמלול (מתג speakers_always_on) או כשביקש סיכום AI. ללקוח - תמלול נקי
                 _spk_out, _spk_tok, _spk_tok2 = None, None, None
                 try:
                     from services import ai_summary as _AS
                     from services import transcribe_v2 as _TV2
                     _r = Recording.query.filter_by(call_id=call_id).first()
-                    if _r is not None and _r.want_summary and _AS.enabled_for(Customer.query.get(customer_id)):
+                    if _r is not None and (_AS.speakers_always() or
+                                          (_r.want_summary and _AS.enabled_for(Customer.query.get(customer_id)))):
                         _spk_out = []
                         _spk_tok = _TV2.speakers_on.set(True)
                         _spk_tok2 = _TV2.speakers_out.set(_spk_out)

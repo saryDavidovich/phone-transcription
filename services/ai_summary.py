@@ -38,6 +38,12 @@ def enabled_for(customer=None, phone=None):
     return _setting('ai_summary_on', '0') == '1' or ADMIN_PHONE in phones
 
 
+def speakers_always():
+    """סימון דוברים שקט בכל תמלול Gemini (מתג בהגדרות, ברירת מחדל דלוק): הסימונים נשמרים רק בשרת
+    (transcript_speakers) והלקוח מקבל תמלול נקי - כדי שסיכום שיתבקש אחר כך (שלוחה 8, ממשק) ידע מי דיבר."""
+    return _setting('speakers_always_on', '1') == '1'
+
+
 def default_on(customer):
     """הלקוח ביקש סיכום בכל הקלטה (ברירת מחדל)."""
     ds = getattr(customer, 'default_settings', None)

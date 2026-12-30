@@ -792,7 +792,8 @@ def _process_student_upload(flask_app, recording_id, local_path, link=None, send
             else:
                 from services import transcribe_v3 as _TV3
                 from services import transcribe_v2 as _TV2
-                _spk = [] if recording.want_summary else None      # זיהוי דוברים - רק לסיכום AI
+                from services import ai_summary as _AS
+                _spk = [] if (recording.want_summary or _AS.speakers_always()) else None   # זיהוי דוברים (נשמר רק בשרת)
                 _t1 = _TV2.speakers_on.set(True) if _spk is not None else None
                 _t2 = _TV2.speakers_out.set(_spk) if _spk is not None else None
                 try:

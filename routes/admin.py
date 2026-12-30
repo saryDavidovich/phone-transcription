@@ -2455,6 +2455,7 @@ def settings():
             set_setting('excel_enabled', '1' if request.form.get('excel_enabled') == '1' else '0')
             set_setting('phone_edit_enabled', '1' if request.form.get('phone_edit_enabled') == '1' else '0')
             set_setting('ai_summary_on', '1' if request.form.get('ai_summary_on') == '1' else '0')
+            set_setting('speakers_always_on', '1' if request.form.get('speakers_always_on') == '1' else '0')
         set_setting('yemot_token', request.form.get('yemot_token', ''))
         set_setting('nedarim_mosad_number', request.form.get('nedarim_mosad_number', ''))
         set_setting('nedarim_api_password', request.form.get('nedarim_api_password', ''))
@@ -2482,6 +2483,7 @@ def settings():
         'excel_enabled': get_setting('excel_enabled', '1'),
         'phone_edit_enabled': get_setting('phone_edit_enabled', '1'),
         'ai_summary_on': get_setting('ai_summary_on', '0'),
+        'speakers_always_on': get_setting('speakers_always_on', '1'),
         'price_per_20min_summary': get_setting('price_per_20min_summary', '0.30'),
         'price_per_5min_summary': get_setting('price_per_5min_summary', ''),
         'fax_surcharge_5min': get_setting('fax_surcharge_5min', '0.30'),
