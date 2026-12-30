@@ -27,12 +27,153 @@
   document.addEventListener('livecalls', onLive);
 })();
 </script>
-<div class="grid-2">
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px">
-      <div>
-        <div style="font-size:22px;font-weight:800">{{ customer.phone }}</div>
-        <div style="color:var(--text2);font-size:13px">מצטרף מ-{{ customer.created_at | il_time('%d/%m/%Y') }}</div>
+{# ===================== כותרת קבועה: מי הלקוח, מצב, יתרה ופעולות מהירות ===================== #}
+{% set st = dash.status if dash else {'label': '', 'color': 'gray', 'why': ''} %}
+<div class="cd-head">
+  <div class="cd-id">
+    <div class="cd-name">{{ customer.name or customer.phone }}</div>
+    <div class="cd-sub">
+      <span class="cd-phone" dir="ltr">{{ customer.phone }}</span>
+      {% if customer.extra_phones %}<span class="cd-muted">+{{ customer.extra_phones|length }} מספרים</span>{% endif %}
+      {% if st.label %}<span class="cd-pill cd-{{ st.color }}" title="{{ st.why }}">{{ st.label }}</span>{% endif %}
+      {% if customer.is_blocked %}<span class="cd-pill cd-red">🚫 חסום</span>{% endif %}
+      {% if customer.institution %}<span class="cd-pill cd-blue">🏫 {{ customer.institution.name }}</span>{% endif %}
+      {% if billing.unit == 5 %}<span class="cd-pill cd-amber">💲 חיוב לפי 5 דק׳</span>{% endif %}
+    </div>
+  </div>
+  <div class="cd-bal {{ 'low' if customer.balance < 5 }}" onclick="cdTab('money')" title="יתרה - לחיצה: כספים">
+    <span>יתרה</span><b>₪{{ "%.2f"|format(customer.balance) }}</b>
+  </div>
+  <div class="cd-acts">
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('money','sec-credit')">➕➖ זיכוי / חיוב</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('comm','sec-newthread')">💬 הודעה ללקוח</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="cdTab('tasks','sec-mytasks');setTimeout(function(){var t=document.querySelector('#myTaskForm textarea');if(t)t.focus()},250)">🔔 תזכיר לי לחזור אליו</button>
+    <details class="cd-more">
+      <summary class="btn btn-ghost btn-sm" title="עוד">⋯</summary>
+      <div class="cd-more-menu">
+        <form method="POST" action="/admin/customers/{{ customer.id }}/block">
+          <button>{% if customer.is_blocked %}✅ בטל חסימה{% else %}🚫 חסום לקוח{% endif %}</button>
+        </form>
+        <form method="POST" action="/admin/customers/{{ customer.id }}/delete"
+              onsubmit="return confirm('האם אתה בטוח שרוצה למחוק את הלקוח? פעולה זו אינה הפיכה!')">
+          <button style="color:#ef4444">🗑️ מחק לקוח</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</div>
+
+{# ===================== לשוניות ===================== #}
+{% set dots = dash.dots if dash else [] %}
+<nav class="cd-tabs" id="cdTabs">
+  <button type="button" data-tab="overview">🏠 סקירה<kbd>1</kbd></button>
+  <button type="button" data-tab="recordings">🎧 הקלטות <span class="n">{{ recordings_total }}</span>{% if 'recordings' in dots %}<i class="dot"></i>{% endif %}<kbd>2</kbd></button>
+  <button type="button" data-tab="writing">✍️ כתבי יד <span class="n">{{ (dash.stats.ocr + dash.stats.manuscripts) if dash else '' }}</span><kbd>3</kbd></button>
+  <button type="button" data-tab="comm">💬 תקשורת <span class="n">{{ threads|length }}</span>{% if 'comm' in dots %}<i class="dot"></i>{% endif %}<kbd>4</kbd></button>
+  <button type="button" data-tab="money">💳 כספים <span class="n">{{ transactions_total }}</span>{% if 'money' in dots %}<i class="dot"></i>{% endif %}<kbd>5</kbd></button>
+  <button type="button" data-tab="calls">📲 חיוגים <span class="n">{{ calls_total }}</span><kbd>6</kbd></button>
+  <button type="button" data-tab="tasks">⏰ משימות <span class="n">{{ (customer_tasks|selectattr('status', 'equalto', 'active')|list|length) + my_tasks_open }}</span>{% if 'tasks' in dots %}<i class="dot"></i>{% endif %}<kbd>7</kbd></button>
+  <button type="button" data-tab="settings">⚙️ הגדרות{% if 'settings' in dots %}<i class="dot"></i>{% endif %}<kbd>8</kbd></button>
+</nav>
+<div id="cdBackDash" class="cd-backdash" style="display:none">
+  <span>✏️ עורכים פרט מהסקירה - אחרי השמירה חוזרים לסקירה</span>
+  <button type="button" class="btn btn-ghost btn-sm" onclick="cdBackToDash()">↩ חזרה לסקירה בלי לשנות</button>
+</div>
+
+{# ===================== סקירה (דשבורד) ===================== #}
+<section class="cd-pane" data-pane="overview" id="cdOverview">
+{% if dash %}
+  {% if dash.attention %}
+  <div class="cd-att">
+    <div class="cd-att-h">דורש תשומת לב</div>
+    {% for icon, text, tab, anchor in dash.attention %}
+    <button type="button" class="cd-att-row" onclick="cdTab('{{ tab }}'{% if anchor %}, '{{ anchor[1:] }}'{% endif %})"><span>{{ icon }}</span><span>{{ text }}</span><span class="go">←</span></button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="cd-dash">
+    <div class="cd-card cd-info">
+      <div class="cd-card-h">פרטי הלקוח <span class="cd-muted" style="font-weight:400">· {{ st.why }}</span></div>
+      <dl>
+        <dt>שם</dt><dd>{{ customer.name or '—' }} <a class="ed" onclick="cdEdit('f-name')">✏️</a></dd>
+        <dt>טלפון</dt><dd><span dir="ltr">{{ customer.phone }}</span>{% for p in customer.extra_phones %} · <span dir="ltr">{{ p.phone }}</span>{% endfor %} <a class="ed" onclick="cdEdit('extra-phones')">✏️</a></dd>
+        <dt>מייל</dt><dd>{% if customer.email %}<span dir="ltr">{{ customer.email }}</span> {{ email_status(customer.email) }}{% else %}<span class="cd-muted">אין</span>{% endif %} <a class="ed" onclick="cdEdit('f-email')">✏️</a></dd>
+        <dt>פקס</dt><dd>{{ customer.fax or '—' }} <a class="ed" onclick="cdEdit('f-fax')">✏️</a></dd>
+        <dt>משלוח</dt><dd>{{ {'email': 'מייל', 'fax': 'פקס', 'none': 'ללא'}.get(customer.delivery_method, customer.delivery_method or 'מייל') }} <a class="ed" onclick="cdEdit('f-delivery')">✏️</a></dd>
+        <dt>מחירון</dt><dd>חיוב {{ billing.label }} <a class="ed" onclick="cdEdit('billing')">✏️</a></dd>
+        <dt>הצטרף</dt><dd>{{ customer.created_at | il_time('%d/%m/%Y') }}{% if customer.activated_at %} · לקוח מ-{{ customer.activated_at | il_time('%d/%m/%Y') }}{% endif %}</dd>
+        {% if ad_info %}<dt>מקור</dt><dd>📣 {{ ad_info.name }}{% if not ad_info.manual %} <span class="cd-muted">(משוער)</span>{% endif %} <a class="ed" onclick="cdEdit('f-adsource')">✏️</a></dd>{% endif %}
+        <dt>מוסד</dt><dd>{{ customer.institution.name if customer.institution else '—' }} <a class="ed" onclick="cdEdit('sec-institution')">✏️</a></dd>
+        <dt>אזור אישי</dt><dd>{% if portal.enabled %}פעיל{% if portal.google %} · Google{% endif %}{% if portal.last %} · נכנס {{ dash_ago(portal.last) }}{% endif %}{% if portal.locked %} · <span style="color:#ef4444">נעול</span>{% endif %}{% else %}<span class="cd-muted">לא פעיל</span>{% endif %} <a class="ed" onclick="cdEdit('sec-portal')">✏️</a></dd>
+        <dt>פעילות אחרונה</dt><dd>{{ dash.last_ago or '—' }}</dd>
+      </dl>
+    </div>
+
+    <div class="cd-card cd-note">
+      <div class="cd-card-h">📝 הערה פנימית <span class="cd-muted" style="font-weight:400">· רק אתה רואה</span></div>
+      <textarea id="cdNote" placeholder="למשל: מעדיף פקס, רב של ישיבה, לתת יחס מיוחד...">{{ customer.admin_note or '' }}</textarea>
+      <div class="cd-muted" id="cdNoteMsg" style="font-size:12px">נשמר אוטומטית</div>
+    </div>
+  </div>
+
+  {% set s = dash.stats %}
+  <div class="cd-tiles">
+    <button type="button" onclick="cdTab('money')"><span>יתרה</span><b class="{{ 'red' if s.balance < 5 }}">₪{{ "%.2f"|format(s.balance) }}</b><small>שילם עד היום ₪{{ "%.0f"|format(s.paid) }} ({{ s.loads }} טעינות)</small></button>
+    <button type="button" onclick="cdTab('money')"><span>הוצאה</span><b>₪{{ "%.2f"|format(s.spent) }}</b><small>החודש האחרון ₪{{ "%.2f"|format(s.spent_30) }} · ממוצע ₪{{ "%.0f"|format(s.per_month) }}/חודש</small></button>
+    <button type="button" onclick="cdTab('recordings')"><span>הקלטות</span><b>{{ s.recs }}</b><small>{{ s.minutes }} דקות{% if s.last_rec %} · אחרונה {{ dash_ago(s.last_rec) }}{% endif %}</small></button>
+    <button type="button" onclick="cdTab('writing')"><span>כתבי יד</span><b>{{ s.ocr + s.manuscripts }}</b><small>{{ s.ocr }} זיהוי · {{ s.manuscripts }} הקראה</small></button>
+    <button type="button" onclick="cdTab('calls')"><span>חיוגים</span><b>{{ s.calls }}</b><small>{% if s.last_call %}אחרון {{ dash_ago(s.last_call) }}{% else %}—{% endif %}</small></button>
+  </div>
+
+  <div class="cd-dash">
+    <div class="cd-card">
+      <div class="cd-card-h">שימוש ב-12 החודשים האחרונים <span class="cd-muted" style="font-weight:400">· הוצאה בש״ח (בריחוף: דקות)</span></div>
+      <div class="cd-chart">
+        {% for m in dash.monthly %}
+        <div class="col" title="{{ m.label }} {{ m.year }}: ₪{{ '%.2f'|format(m.spend) }} · {{ m.minutes }} דקות">
+          <div class="v">{% if m.spend %}{{ '%.0f'|format(m.spend) if m.spend >= 10 else '%.1f'|format(m.spend) }}{% endif %}</div>
+          <div class="bar" style="height:{{ m.h if m.spend else 0 }}%"></div>
+          <div class="l">{{ m.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="cd-card">
+      <div class="cd-card-h">מה קרה לאחרונה</div>
+      {% if dash.timeline %}
+      <ul class="cd-tl">
+        {% for e in dash.timeline %}
+        <li{% if e.href and not e.href.startswith('#') %} onclick="location='{{ e.href }}'"{% else %} onclick="cdTab('{{ e.tab }}'{% if e.href %}, '{{ e.href[1:] }}'{% endif %})"{% endif %}>
+          <span class="i">{{ e.icon }}</span><span class="t">{{ e.text }}</span><span class="w" title="{{ e.at | il_time }}">{{ e.ago }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="cd-muted">אין עדיין פעילות</div>{% endif %}
+    </div>
+  </div>
+{% endif %}
+</section>
+
+<div class="cd-panes" id="cdPanes">
+{# ===================== הגדרות: פרטי הלקוח (עבר מראש הכרטיס) ===================== #}
+<details class="cd-sec" data-sec="details" data-tab="settings" style="order:1" id="sec-details" open><summary>👤 פרטי הלקוח</summary>
+<div class="card">
+  <form method="POST" action="/admin/customers/{{ customer.id }}/update">
+    <div class="form-group"><label class="form-label">שם</label>
+      <input class="form-input" name="name" id="f-name" value="{{ customer.name or '' }}"></div>
+    <div class="form-group"><label class="form-label">מייל {{ email_status(customer.email) }}</label>
+      <input class="form-input" name="email" id="f-email" value="{{ customer.email or '' }}"></div>
+    <div class="form-group"><label class="form-label">פקס</label>
+      <input class="form-input" name="fax" id="f-fax" value="{{ customer.fax or '' }}"></div>
+    <div class="form-group"><label class="form-label">שיטת משלוח</label>
+      <select class="form-input" name="delivery_method" id="f-delivery">
+        <option value="email" {% if customer.delivery_method == 'email' %}selected{% endif %}>מייל</option>
+        <option value="fax" {% if customer.delivery_method == 'fax' %}selected{% endif %}>פקס</option>
+      </select></div>
+    <button class="btn btn-primary" type="submit">💾 שמור פרטים</button>
+  </form>
+  <div id="f-adsource" style="margin-top:14px">
         {% if ad_info %}
         <form method="POST" action="/admin/customers/{{ customer.id }}/ad-source" style="margin-top:4px;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text2)"
               title="מאיזה פרסום הלקוח הגיע. 'משוער' = לפי תאריך ההצטרפות וחלון ההשפעה של הפרסומים; אפשר לקבוע ידנית">
@@ -44,82 +185,38 @@
           </select>
         </form>
         {% endif %}
-      </div>
-      <div style="display:flex;gap:8px">
-        <form method="POST" action="/admin/customers/{{ customer.id }}/block">
-          <button class="btn {% if customer.is_blocked %}btn-success{% else %}btn-danger{% endif %}">
-            {% if customer.is_blocked %}✅ בטל חסימה{% else %}🚫 חסום{% endif %}
-          </button>
-        </form>
-        <form method="POST" action="/admin/customers/{{ customer.id }}/delete"
-              onsubmit="return confirm('האם אתה בטוח שרוצה למחוק את הלקוח? פעולה זו אינה הפיכה!')">
-          <button class="btn btn-danger">🗑️ מחק לקוח</button>
-        </form>
-      </div>
-    </div>
-    <form method="POST" action="/admin/customers/{{ customer.id }}/update">
-      <div class="form-group">
-        <label class="form-label">שם</label>
-        <input class="form-input" name="name" value="{{ customer.name or '' }}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">מייל {{ email_status(customer.email) }}</label>
-        <input class="form-input" name="email" value="{{ customer.email or '' }}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">פקס</label>
-        <input class="form-input" name="fax" value="{{ customer.fax or '' }}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">שיטת משלוח</label>
-        <select class="form-input" name="delivery_method">
-          <option value="email" {% if customer.delivery_method == 'email' %}selected{% endif %}>מייל</option>
-          <option value="fax" {% if customer.delivery_method == 'fax' %}selected{% endif %}>פקס</option>
-        </select>
-      </div>
-      <button class="btn btn-primary" type="submit">💾 שמור פרטים</button>
+  </div>
+  <div style="color:var(--text2);font-size:13px;margin-top:8px">מצטרף מ-{{ customer.created_at | il_time('%d/%m/%Y') }}</div>
+</div>
+</details>
+
+{# ===================== כספים: זיכוי וחיוב ידני (עבר מראש הכרטיס) ===================== #}
+<details class="cd-sec" data-sec="credit" data-tab="money" style="order:1" id="sec-credit" open><summary>➕➖ זיכוי וחיוב ידני · יתרה ₪{{ "%.2f"|format(customer.balance) }}</summary>
+<div class="grid-2" style="gap:14px">
+  <div class="card">
+    <div style="font-size:14px;font-weight:600;margin-bottom:16px">➕ זיכוי ידני</div>
+    <form method="POST" action="/admin/customers/{{ customer.id }}/credit">
+      <div class="form-group"><label class="form-label">סכום (₪)</label>
+        <input class="form-input" name="amount" type="number" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group"><label class="form-label">סיבה</label>
+        <input class="form-input" name="reason" placeholder="זיכוי ידני על ידי מנהל"></div>
+      <button class="btn btn-success" type="submit">✅ זכה לקוח</button>
     </form>
   </div>
-
-  <div style="display:flex;flex-direction:column;gap:16px">
-    <div class="card">
-      <div class="card-title">יתרת ארנק</div>
-      <div class="card-value" style="color:{% if customer.balance < 5 %}#ef4444{% else %}#10b981{% endif %}">₪{{ "%.2f"|format(customer.balance) }}</div>
-    </div>
-    <div class="card">
-      <div style="font-size:14px;font-weight:600;margin-bottom:16px">➕ זיכוי ידני</div>
-      <form method="POST" action="/admin/customers/{{ customer.id }}/credit">
-        <div class="form-group">
-          <label class="form-label">סכום (₪)</label>
-          <input class="form-input" name="amount" type="number" step="0.01" min="0" placeholder="0.00">
-        </div>
-        <div class="form-group">
-          <label class="form-label">סיבה</label>
-          <input class="form-input" name="reason" placeholder="זיכוי ידני על ידי מנהל">
-        </div>
-        <button class="btn btn-success" type="submit">✅ זכה לקוח</button>
-      </form>
-    </div>
-    <div class="card">
-      <div style="font-size:14px;font-weight:600;margin-bottom:16px">➖ חיוב ידני</div>
-      <form method="POST" action="/admin/customers/{{ customer.id }}/charge">
-        <div class="form-group">
-          <label class="form-label">סכום (₪)</label>
-          <input class="form-input" name="amount" type="number" step="0.01" min="0" placeholder="0.00">
-        </div>
-        <div class="form-group">
-          <label class="form-label">סיבה</label>
-          <input class="form-input" name="reason" placeholder="חיוב ידני על ידי מנהל">
-        </div>
-        <button class="btn btn-danger" type="submit">💳 חייב לקוח</button>
-      </form>
-    </div>
+  <div class="card">
+    <div style="font-size:14px;font-weight:600;margin-bottom:16px">➖ חיוב ידני</div>
+    <form method="POST" action="/admin/customers/{{ customer.id }}/charge">
+      <div class="form-group"><label class="form-label">סכום (₪)</label>
+        <input class="form-input" name="amount" type="number" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group"><label class="form-label">סיבה</label>
+        <input class="form-input" name="reason" placeholder="חיוב ידני על ידי מנהל"></div>
+      <button class="btn btn-danger" type="submit">💳 חייב לקוח</button>
+    </form>
   </div>
 </div>
+</details>
 
-<div style="margin-bottom:10px"><button type="button" class="btn btn-ghost" style="font-size:13px" onclick="var d=document.getElementById('sec-mytasks');d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(function(){document.querySelector('#myTaskForm textarea').focus()},300)">🔔 תזכיר לי לחזור אליו</button></div>
-<div class="cd-tools"><button type="button" class="btn btn-ghost" style="font-size:12px" onclick="cdAll(true)">⬇ פתח הכל</button><button type="button" class="btn btn-ghost" style="font-size:12px" onclick="cdAll(false)">⬆ סגור הכל</button></div>
-<details class="cd-sec" data-sec="mytasks" id="sec-mytasks"{% if my_tasks_open %} data-auto-open{% endif %}><summary>🔔 לחזור ללקוח - המשימות שלי{% if my_tasks_open %} <span class="badge badge-amber" style="font-size:11px">{{ my_tasks_open }} פתוחות</span>{% endif %}</summary>
+<details class="cd-sec" data-sec="mytasks" data-tab="tasks" style="order:1" id="sec-mytasks"{% if my_tasks_open %} data-auto-open{% endif %}><summary>🔔 לחזור ללקוח - המשימות שלי{% if my_tasks_open %} <span class="badge badge-amber" style="font-size:11px">{{ my_tasks_open }} פתוחות</span>{% endif %}</summary>
 <div class="table-card" style="margin-top:12px;padding:14px 16px">
   <form method="POST" action="{{ url_for('admin.admin_task_create') }}" id="myTaskForm" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;align-items:end">
     <input type="hidden" name="customer_id" value="{{ customer.id }}"><input type="hidden" name="back" value="customer"><input type="hidden" name="category" value="customers">
@@ -142,7 +239,7 @@
   </div>{% endfor %}</div>{% endif %}
 </div>
 </details>
-<details class="cd-sec" data-sec="institution"><summary>🏫 שיוך למוסד</summary>
+<details class="cd-sec" data-sec="institution" id="sec-institution" data-tab="settings" style="order:3"><summary>🏫 שיוך למוסד</summary>
 <div class="card" style="margin-top:20px">
   <div style="font-size:14px;font-weight:600;margin-bottom:12px">🏫 שיוך למוסד</div>
   {% if customer.is_institution_self %}
@@ -168,7 +265,7 @@
 </div>
 </details>
 
-<details class="cd-sec" data-sec="phones"><summary>📞 מספרי טלפון נוספים</summary>
+<details class="cd-sec" data-sec="phones" id="sec-phones" data-tab="settings" style="order:2"><summary>📞 מספרי טלפון נוספים</summary>
 <div id="extra-phones" style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">📞 מספרי טלפון נוספים (חשבון חיוב משותף)</span></div>
   <div style="padding:16px">
@@ -234,7 +331,7 @@
 </div>
 </details>
 
-<details class="cd-sec" data-sec="billing"><summary>💲 מחירון: {{ billing.label }}{% if billing.unit == 5 %} <span class="badge badge-amber" style="font-size:11px">5 דק׳</span>{% endif %}</summary>
+<details class="cd-sec" data-sec="billing" id="sec-billing" data-tab="money" style="order:2"><summary>💲 מחירון: {{ billing.label }}{% if billing.unit == 5 %} <span class="badge badge-amber" style="font-size:11px">5 דק׳</span>{% endif %}</summary>
 <div class="card" id="billing">
   <form method="POST" action="{{ url_for('admin.customer_billing_unit', id=customer.id) }}" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
     <label style="cursor:pointer"><input type="radio" name="billing_unit" value="20" {% if billing.unit != 5 %}checked{% endif %}> חיוב לפי <b>20 דקות</b> (רגיל)</label>
@@ -277,7 +374,7 @@
 </details>
 
 {% if portal.private %}
-<details class="cd-sec" data-sec="portal"><summary>🔐 האזור האישי</summary>
+<details class="cd-sec" data-sec="portal" id="sec-portal" data-tab="settings" style="order:4"><summary>🔐 האזור האישי</summary>
 <div class="card" id="portal">
   <div style="display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;margin-bottom:12px">
     <span>מצב: {% if portal.allowed %}<b style="color:var(--green)">● יכול להיכנס</b>{% else %}<b>● אין גישה</b>{% endif %}</span>
@@ -300,7 +397,7 @@
 </details>
 {% endif %}
 
-<details class="cd-sec" data-sec="defaults"><summary>⚙️ ברירת מחדל להקלטה (שלוחה 4)</summary>
+<details class="cd-sec" data-sec="defaults" id="sec-defaults" data-tab="settings" style="order:5"><summary>⚙️ ברירת מחדל להקלטה (שלוחה 4)</summary>
 <div class="card" id="defaults">
   {% set d = cust_defaults %}
   <div style="font-size:13px;color:var(--text2);margin-bottom:12px">
@@ -338,13 +435,13 @@
 </div>
 </details>
 
-<details class="cd-sec" data-sec="voice"><summary>📢 הודעה קולית ללקוח{% if voice_messages %} ({{ voice_messages|length }}){% endif %}</summary>
+<details class="cd-sec" data-sec="voice" id="sec-voice" data-tab="comm" style="order:3"><summary>📢 הודעה קולית ללקוח{% if voice_messages %} ({{ voice_messages|length }}){% endif %}</summary>
 <div class="card">
 {% with vm_customer_id=customer.id, voice_messages_list=voice_messages, vm_tzintuk_list=customer.tzintuk_list %}{% include 'admin/_voice_messages.html' %}{% endwith %}
 </div>
 </details>
 
-<details class="cd-sec" data-sec="calls" id="sec-calls"><summary>📲 חיוגים למערכת ({{ calls_total }})</summary>
+<details class="cd-sec" data-sec="calls" data-tab="calls" style="order:1" id="sec-calls"><summary>📲 חיוגים למערכת ({{ calls_total }})</summary>
 <div id="cdCalls" class="table-card" style="margin-top:12px"><div style="padding:14px 16px;color:var(--text2)"><span class="lz-spin"></span> טוען...</div></div>
 <script>
 (function () {   // נטען רק כשפותחים את החלק (אין עלות לכרטיס עצמו)
@@ -361,7 +458,7 @@
 </script>
 </details>
 
-<details class="cd-sec" data-sec="recordings"><summary>🎧 הקלטות ({{ recordings_total }})</summary>
+<details class="cd-sec" data-sec="recordings" id="sec-recordings" data-tab="recordings" style="order:1"><summary>🎧 הקלטות ({{ recordings_total }})</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="recordings"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div id="recNewBanner" onclick="location.reload()" style="margin-top:20px"></div>
 <div style="margin-top:20px" class="table-card">
@@ -431,7 +528,7 @@ function confirmRecDelete() {
 {% endif %}
 </details>
 
-<details class="cd-sec" data-sec="ocr"><summary>📄 זיהוי כתב יד (OCR)</summary>
+<details class="cd-sec" data-sec="ocr" id="sec-ocr" data-tab="writing" style="order:1"><summary>📄 זיהוי כתב יד (OCR)</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="ocr"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">📄 זיהוי כתב יד (OCR)</span></div>
@@ -511,7 +608,7 @@ function confirmOcrDelete() {
 </details>
 
 {% if excel_templates %}
-<details class="cd-sec" data-sec="excel"><summary>📊 תבניות אקסל</summary>
+<details class="cd-sec" data-sec="excel" id="sec-excel" data-tab="recordings" style="order:3"><summary>📊 תבניות אקסל</summary>
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">📊 תבניות אקסל (שלוחה 1 ← 3)</span></div>
   <table>
@@ -533,7 +630,7 @@ function confirmOcrDelete() {
 </details>
 {% endif %}
 
-<details class="cd-sec" data-sec="dictation"><summary>🗣️ הקראה ראשונית (כתבי יד)</summary>
+<details class="cd-sec" data-sec="dictation" id="sec-dictation" data-tab="writing" style="order:2"><summary>🗣️ הקראה ראשונית (כתבי יד)</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="dictation"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">🗣️ הקראה ראשונית (כתבי יד)</span></div>
@@ -589,7 +686,7 @@ function confirmOcrDelete() {
 
 {# "✏️ הגהות" - כל סבב תיקונים בנפרד, עם עמודת "שייך להקראה" שמראה בבירור
    לאיזו הקראה מקורית (מהטבלה למעלה) כל סבב שייך - ראה models.ProofingRound. #}
-<details class="cd-sec" data-sec="proofing"><summary>✏️ הגהות (תיקונים)</summary>
+<details class="cd-sec" data-sec="proofing" id="sec-proofing" data-tab="writing" style="order:3"><summary>✏️ הגהות (תיקונים)</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="proofing"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">✏️ הגהות (תיקונים)</span></div>
@@ -619,7 +716,7 @@ function confirmOcrDelete() {
 {% endif %}
 </details>
 
-<details class="cd-sec" data-sec="manual"><summary>🔁 תמלול חוזר / הוספת הקלטה ידנית / מקישור</summary>
+<details class="cd-sec" data-sec="manual" id="sec-manual" data-tab="recordings" style="order:2"><summary>🔁 תמלול חוזר / הוספת הקלטה ידנית / מקישור</summary>
 <div style="margin-top:20px" class="card" id="manual-transcribe">
   <div style="font-weight:700;margin-bottom:4px">🔁 תמלול חוזר / הוספת הקלטה ידנית</div>
   <div style="font-size:12px;color:var(--text2);margin-bottom:12px">להקלטה שנתקעה או לא הגיעה: מעלים קובץ, מדביקים קישור (יוטיוב, קול הלשון, Drive, ג'מבו), או מושכים מימות לפי מספר ההקלטה (למשל 1507 = /recordings/1507.wav). נוצרת הקלטה חדשה בכרטיס, והיא מתומללת, מחויבת ונשלחת כרגיל.</div>
@@ -706,7 +803,7 @@ function confirmOcrDelete() {
 </div>
 </details>
 
-<details class="cd-sec" data-sec="money"><summary>💳 עסקאות ודוח עלויות</summary>
+<details class="cd-sec" data-sec="money" id="sec-money" data-tab="money" style="order:3"><summary>💳 עסקאות ודוח עלויות</summary>
 {% if lite %}<div class="lazy-ph" data-lazy="money"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div id="cost-report" style="padding:12px 16px;border-bottom:1px solid #2d3561;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
@@ -750,7 +847,7 @@ function confirmOcrDelete() {
 {% endif %}
 </details>
 
-<details class="cd-sec" data-sec="mail"><summary>📧 מיילים לאחרים ואנשי קשר ({{ contacts|length }} אנשי קשר{% if new_replies_count %}, {{ new_replies_count }} תגובות שלא נשמעו{% endif %})</summary>
+<details class="cd-sec" data-sec="mail" data-tab="comm" style="order:2"><summary>📧 מיילים לאחרים ואנשי קשר ({{ contacts|length }} אנשי קשר{% if new_replies_count %}, {{ new_replies_count }} תגובות שלא נשמעו{% endif %})</summary>
 <div id="sec-mail" class="table-card" style="margin-top:12px">
   <div class="table-header"><span class="table-title">אנשי קשר (בטלפון מוקראים לפי המספרים כאן)</span></div>
   <form method="POST" action="{{ url_for('admin.customer_contact_add', id=customer.id) }}" style="padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
@@ -808,7 +905,7 @@ function confirmOcrDelete() {
 </div>
 </details>
 
-<details class="cd-sec" data-sec="tasks"><summary>⏰ משימות ותזכורות ({{ customer_tasks|selectattr('status', 'equalto', 'active')|list|length }} פעילות)</summary>
+<details class="cd-sec" data-sec="tasks" data-tab="tasks" style="order:2"><summary>⏰ משימות ותזכורות ({{ customer_tasks|selectattr('status', 'equalto', 'active')|list|length }} פעילות)</summary>
 <div id="sec-tasks" class="table-card" style="margin-top:12px">
   {% if customer_tasks %}
   <table><thead><tr><th>המשימה</th><th style="width:200px">מתי</th><th style="width:110px">איך</th><th style="width:90px">סטטוס</th><th style="width:80px"></th></tr></thead><tbody>
@@ -825,7 +922,7 @@ function confirmOcrDelete() {
 </details>
 
 {% set am_new = admin_msgs|selectattr('new')|list|length %}
-<details class="cd-sec" data-sec="threads" id="sec-threads"><summary>💬 שיחות עם הלקוח ({{ threads|length }}){% if admin_msgs %} · 📞 {{ admin_msgs|length }} הודעות למנהל{% endif %}{% if am_new %} <span style="background:#ef4444;color:#fff;border-radius:10px;padding:0 8px;font-size:12px;margin-inline-start:6px">{{ am_new }} חדשות</span>{% endif %}</summary>
+<details class="cd-sec" data-sec="threads" data-tab="comm" style="order:1" id="sec-threads"><summary>💬 שיחות עם הלקוח ({{ threads|length }}){% if admin_msgs %} · 📞 {{ admin_msgs|length }} הודעות למנהל{% endif %}{% if am_new %} <span style="background:#ef4444;color:#fff;border-radius:10px;padding:0 8px;font-size:12px;margin-inline-start:6px">{{ am_new }} חדשות</span>{% endif %}</summary>
 {% if admin_msgs %}
 <div class="table-card" style="margin-top:12px" id="cdAdminMsgs">
   <div class="table-header"><span class="table-title">📞 הודעות למנהל מהלקוח</span>
@@ -863,7 +960,7 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
 </script>
 {% endif %}
 {% if lite %}<div class="lazy-ph" data-lazy="threads"><span class="lz-spin"></span> טוען...</div>{% else %}
-<div style="margin-top:20px" class="table-card">
+<div style="margin-top:20px" class="table-card" id="sec-newthread">
   <div class="table-header"><span class="table-title">💬 שיחה חדשה עם הלקוח</span></div>
   <form method="POST" action="/admin/customers/{{ customer.id }}/send-message"
         style="padding:16px;display:flex;gap:10px;align-items:flex-end">
@@ -947,6 +1044,7 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
 {% endfor %}
 {% endif %}
 </details>
+</div>{# /cd-panes #}
 {% include 'admin/_handled_dialog.html' %}
 
 <style>
@@ -957,7 +1055,65 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
   .cd-sec[open]>summary::after{transform:rotate(-90deg)}
   .cd-sec[open]>summary{border-bottom:1px solid var(--border,#2d3561)}
   .cd-sec>*:not(summary){margin:12px !important}
-  .cd-tools{display:flex;gap:8px;justify-content:flex-start;margin-top:18px}
+  /* ---------- כותרת, לשוניות וסקירה ---------- */
+  .cd-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+  .cd-id{flex:1;min-width:220px}
+  .cd-name{font-size:24px;font-weight:800;line-height:1.2}
+  .cd-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px;font-size:13px}
+  .cd-phone{font-weight:700;color:var(--text2)}
+  .cd-muted{color:var(--text2)}
+  .cd-pill{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:700}
+  .cd-green{background:rgba(16,185,129,.15);color:#10b981}.cd-blue{background:rgba(59,130,246,.15);color:#60a5fa}
+  .cd-amber{background:rgba(245,158,11,.15);color:#f59e0b}.cd-red{background:rgba(239,68,68,.15);color:#ef4444}
+  .cd-gray{background:rgba(148,163,184,.15);color:#94a3b8}
+  .cd-bal{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 16px;cursor:pointer;text-align:center}
+  .cd-bal span{display:block;font-size:12px;color:var(--text2)}.cd-bal b{font-size:22px;color:#10b981}.cd-bal.low b{color:#ef4444}
+  .cd-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .cd-more{position:relative}.cd-more>summary{list-style:none;cursor:pointer}.cd-more>summary::-webkit-details-marker{display:none}
+  .cd-more-menu{position:absolute;left:0;top:110%;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;min-width:170px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .cd-more-menu button{display:block;width:100%;text-align:right;background:none;border:none;color:var(--text);padding:8px 10px;border-radius:7px;cursor:pointer;font-size:14px}
+  .cd-more-menu button:hover{background:var(--surface2)}
+  .cd-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:14px;position:sticky;top:0;z-index:20;background:var(--bg,#0f1120);padding-top:4px}
+  .cd-tabs button{position:relative;background:none;border:none;border-bottom:3px solid transparent;color:var(--text2);padding:9px 13px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .cd-tabs button:hover{color:var(--text)}
+  .cd-tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+  .cd-tabs .n{font-size:11px;background:var(--surface2);border-radius:9px;padding:1px 6px;margin-right:3px;color:var(--text2)}
+  .cd-tabs .n:empty{display:none}
+  .cd-tabs .dot{position:absolute;top:6px;left:4px;width:7px;height:7px;border-radius:50%;background:#ef4444}
+  .cd-tabs kbd{display:none}
+  .cd-backdash{display:flex;gap:10px;align-items:center;justify-content:space-between;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.4);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px}
+  .cd-panes{display:flex;flex-direction:column}
+  .cd-panes>.cd-sec{display:none}
+  .cd-panes>.cd-sec.cd-on{display:block}
+  .cd-pane{display:none}.cd-pane.cd-on{display:block}
+  .cd-att{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.35);border-radius:12px;padding:8px 10px;margin-bottom:14px}
+  .cd-att-h{font-weight:700;font-size:13px;color:#ef4444;margin:2px 6px 6px}
+  .cd-att-row{display:flex;gap:10px;align-items:center;width:100%;background:none;border:none;color:var(--text);text-align:right;padding:7px 6px;border-radius:8px;cursor:pointer;font-size:14px}
+  .cd-att-row:hover{background:var(--surface2)}.cd-att-row .go{margin-right:auto;color:var(--text2)}
+  .cd-dash{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+  @media (max-width:900px){.cd-dash{grid-template-columns:1fr}}
+  .cd-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+  .cd-card-h{font-weight:700;margin-bottom:10px}
+  .cd-info dl{display:grid;grid-template-columns:110px 1fr;gap:7px 10px;margin:0;font-size:14px}
+  .cd-info dt{color:var(--text2)}.cd-info dd{margin:0;word-break:break-word}
+  .cd-info .ed{cursor:pointer;opacity:.45;margin-right:4px;text-decoration:none;font-size:13px}.cd-info .ed:hover{opacity:1}
+  .cd-note textarea{width:100%;box-sizing:border-box;min-height:190px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:inherit;font-size:14px;line-height:1.7;resize:vertical}
+  .cd-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+  .cd-tiles button{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;text-align:right;color:var(--text);cursor:pointer}
+  .cd-tiles button:hover{border-color:var(--accent)}
+  .cd-tiles span{display:block;font-size:12px;color:var(--text2)}.cd-tiles b{display:block;font-size:22px;margin:2px 0}.cd-tiles b.red{color:#ef4444}
+  .cd-tiles small{color:var(--text2);font-size:12px}
+  .cd-chart{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:6px}
+  .cd-chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+  .cd-chart .bar{width:70%;max-width:30px;background:var(--accent);border-radius:4px 4px 0 0;min-height:0}
+  .cd-chart .v{font-size:10px;color:var(--text2);margin-bottom:2px;white-space:nowrap}
+  .cd-chart .l{font-size:10.5px;color:var(--text2);margin-top:4px;white-space:nowrap}
+  .cd-tl{list-style:none;margin:0;padding:0}
+  .cd-tl li{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border);font-size:13.5px;cursor:pointer;border-radius:6px}
+  .cd-tl li:last-child{border-bottom:none}.cd-tl li:hover{background:var(--surface2)}
+  .cd-tl .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cd-tl .w{color:var(--text2);font-size:12px;white-space:nowrap}
+  .cd-flash{animation:cdfl 1.6s ease}
+  @keyframes cdfl{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
   .lazy-ph{display:flex;align-items:center;gap:10px;color:var(--text2);font-size:13px;padding:14px 4px}
   .lz-spin{width:16px;height:16px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:lzs .7s linear infinite;display:inline-block}
   @keyframes lzs{to{transform:rotate(360deg)}}
@@ -1014,34 +1170,100 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
 })();
 </script>
 <script>
-(function () {   // כותרות מתקפלות: כניסה חדשה לכרטיס - הכל סגור. רענון / חזרה לאותו כרטיס (למשל אחרי שמירת טופס) - נשאר מה שהיה פתוח
-  var secs = document.querySelectorAll('details.cd-sec');
-  var key = 'cdOpen:' + location.pathname;
-  var open = [];
-  try {
-    localStorage.removeItem('cdOpenSections');   // ניקוי הזיכרון הישן
-    if (sessionStorage.getItem('admPath') === location.pathname) open = JSON.parse(sessionStorage.getItem(key) || '[]');
-    else {                          // כניסה מחודשת: הכל סגור, חוץ ממה שמסומן data-auto-open (למשל משימות פתוחות ללקוח)
-      sessionStorage.removeItem(key);
-      document.querySelectorAll('details.cd-sec[data-auto-open]').forEach(function (d) { open.push(d.dataset.sec); });
+/* לשוניות בכרטיס הלקוח.
+   - כניסה חדשה לכרטיס: "סקירה". רענון / חזרה אחרי שמירת טופס: אותה לשונית שהייתה פתוחה.
+   - כתובת הדף מתעדכנת לפי הלשונית (#tab=money), כך שקישור / רענון פותחים אותה ישר.
+   - עריכה מהסקירה (✏️): עוברים להגדרות, ואחרי השמירה חוזרים אוטומטית לסקירה.
+   - מקשים 1-8 למעבר בין לשוניות (כשלא מקלידים בשדה). */
+(function () {
+  var path = location.pathname, KT = 'cdTab:' + path, KR = 'cdRet:' + path;
+  var tabs = document.querySelectorAll('#cdTabs button');
+  if (!tabs.length) return;
+  var ss = { get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+             set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+             del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} } };
+
+  function flash(el) { el.classList.remove('cd-flash'); void el.offsetWidth; el.classList.add('cd-flash'); }
+  function show(tab, anchor, noScroll) {
+    if (!document.querySelector('#cdTabs button[data-tab="' + tab + '"]')) tab = 'overview';
+    tabs.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+    document.querySelectorAll('.cd-pane').forEach(function (p) { p.classList.toggle('cd-on', p.dataset.pane === tab); });
+    document.querySelectorAll('#cdPanes>.cd-sec').forEach(function (d) {
+      var on = d.dataset.tab === tab;
+      d.classList.toggle('cd-on', on);
+      if (on) d.open = true;    // בתוך לשונית - החלקים פתוחים (אפשר לקפל)
+    });
+    ss.set(KT, tab);
+    try { history.replaceState(history.state, '', path + location.search + '#tab=' + tab); } catch (e) {}
+    document.getElementById('cdBackDash').style.display = (tab === 'settings' && ss.get(KR)) ? '' : 'none';
+    if (anchor) {
+      var t = document.getElementById(anchor);
+      if (t) {
+        var d = t.closest('details'); if (d) d.open = true;
+        setTimeout(function () { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); flash(t.closest('.form-group') || t); }, 60);
+      }
+    } else if (!noScroll) {
+      var nav = document.getElementById('cdTabs');
+      if (nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start' });
     }
-  } catch (e) { open = []; }
-  secs.forEach(function (d) { d.open = open.indexOf(d.dataset.sec) !== -1; });
-  function save() {
-    var list = [];
-    document.querySelectorAll('details.cd-sec').forEach(function (d) { if (d.open) list.push(d.dataset.sec); });
-    try { sessionStorage.setItem(key, JSON.stringify(list)); } catch (e) {}
   }
-  secs.forEach(function (d) { d.addEventListener('toggle', save); });
-  if (location.hash) {             // קישור/חזרה לחלק מסוים (למשל אחרי שליחת טופס) - פותחים אותו
-    var t = document.getElementById(location.hash.slice(1));
-    var d = t && t.closest('details.cd-sec');
-    // שיחה שעוד לא נטענה (העמוד עולה בלי החלקים הכבדים) - פותחים את "שיחות" מיד; הגלילה אליה אחרי הטעינה
-    if (!d && /^#thread-\d+$/.test(location.hash)) d = document.querySelector('details.cd-sec[data-sec="threads"]');
-    if (d) { d.open = true; if (t) setTimeout(function () { t.scrollIntoView(); }, 50); }
+  window.cdTab = function (tab, anchor) { if (tab !== 'settings') ss.del(KR); show(tab, anchor); };
+  // ✏️ בסקירה: עריכה בהגדרות, ובסיום חזרה לסקירה
+  window.cdEdit = function (id) {
+    var el = document.getElementById(id);
+    var sec = el && (el.classList.contains('cd-sec') ? el : el.closest('.cd-sec'));
+    ss.set(KR, '1');
+    show(sec ? sec.dataset.tab : 'settings', id);
+    if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) setTimeout(function () { el.focus(); }, 350);
+  };
+  window.cdBackToDash = function () { ss.del(KR); show('overview'); window.scrollTo(0, 0); };
+  // שמירת טופס בזמן עריכה מהסקירה -> אחרי הרענון חוזרים לסקירה
+  document.addEventListener('submit', function (e) {
+    if (ss.get(KR) && e.target.closest && e.target.closest('#cdPanes')) { ss.set(KT, 'overview'); ss.del(KR); }
+  }, true);
+  document.addEventListener('change', function (e) {   // טפסים שנשלחים מעצמם בבחירה (מקור פרסום וכו')
+    if (ss.get(KR) && e.target.form && e.target.closest('#cdPanes') && /requestSubmit|submit\(\)/.test(e.target.getAttribute('onchange') || '')) {
+      ss.set(KT, 'overview'); ss.del(KR);
+    }
+  }, true);
+  tabs.forEach(function (b) { b.addEventListener('click', function () { cdTab(b.dataset.tab); }); });
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) || e.target.isContentEditable) return;
+    var n = parseInt(e.key, 10);
+    if (n >= 1 && n <= tabs.length && document.body.contains(tabs[0])) { cdTab(tabs[n - 1].dataset.tab); }
+  });
+
+  // בחירת הלשונית בכניסה
+  var h = location.hash, tab = null, anchor = null;
+  var m = /^#tab=([a-z]+)/.exec(h);
+  if (m) tab = m[1];
+  else if (h && h.length > 1) {         // קישור ישן לחלק מסוים (#sec-calls, #thread-12...) - פותחים את הלשונית שלו
+    var t = document.getElementById(h.slice(1));
+    var sec = t && t.closest('.cd-sec');
+    if (sec) { tab = sec.dataset.tab; anchor = h.slice(1); }
+    else if (/^#thread-\d+$/.test(h)) { tab = 'comm'; }
   }
-  window.cdAll = function (v) { document.querySelectorAll('details.cd-sec').forEach(function (d) { d.open = v; }); };
+  if (!tab) {
+    var same = ss.get('admPath') === path;
+    tab = same ? (ss.get(KT) || 'overview') : 'overview';
+    if (!same) ss.del(KR);
+  }
+  show(tab, anchor, true);
+
+  // הערה פנימית - שמירה אוטומטית
+  var note = document.getElementById('cdNote'), nt = null;
+  if (note) note.addEventListener('input', function () {
+    clearTimeout(nt); document.getElementById('cdNoteMsg').textContent = '...';
+    nt = setTimeout(function () {
+      fetch('/admin/customers/{{ customer.id }}/note', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: note.value }) })
+        .then(function (r) { document.getElementById('cdNoteMsg').textContent = r.ok ? '✔ נשמר' : '⚠ לא נשמר'; })
+        .catch(function () { document.getElementById('cdNoteMsg').textContent = '⚠ לא נשמר'; });
+    }, 700);
+  });
+  window.cdAll = function () {};
 })();
 </script>
+
 {% with live_scope=customer.id, live_auto_refresh=False %}{% include 'admin/_rec_live.html' %}{% endwith %}
 {% endblock %}

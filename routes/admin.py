@@ -1038,8 +1038,20 @@ def customer_detail(id):
                         .filter(ManuscriptPage.customer_id == id)
                         .order_by(ProofingRound.requested_at.desc()).all())
     threads = ConversationThread.query.filter_by(customer_id=id).order_by(ConversationThread.created_at.desc()).all()
+    mt = _mail_and_tasks_for(customer)
+    calls_q = _customer_calls_query(customer)
+    # לשונית "סקירה" - רק בטעינה הראשית (לא בטעינה ברקע של החלקים הכבדים)
+    dash = None
+    if not request.headers.get('X-Lazy'):
+        try:
+            from services import customer_dashboard as CDB
+            dash = CDB.build(customer, calls_q, mt.get('admin_msgs'), mt.get('my_tasks'), mt.get('new_replies_count') or 0)
+        except Exception:
+            db.session.rollback()
+            import logging; logging.getLogger(__name__).exception('customer dashboard')
+    from services.customer_dashboard import ago as _ago
     # הודעות נכנסות נשארות "חדשות" עד לחיצה על "טופל" (עם הסבר) - צפייה בעמוד לא מנקה אותן
-    return render_template('admin/customer_detail.html',
+    return render_template('admin/customer_detail.html', dash=dash, dash_ago=_ago,
         customer=customer, recordings=recordings, transactions=transactions,
         ocr_results=ocr_results, manuscript_pages=manuscript_pages, proofing_rounds=proofing_rounds,
         threads=threads, timedelta=timedelta, lite=lite, promo_line=_promo_line(customer),
@@ -1048,11 +1060,21 @@ def customer_detail(id):
         billing=_billing_info(customer), portal=_portal_info(customer),
         voice_messages=_voice_messages_for(customer.id),
         recordings_total=recordings_total, transactions_total=transactions_total,
-        calls_total=_customer_calls_query(customer).count(),
+        calls_total=calls_q.count(),
         msg_attachments={} if lite else _attachments_for('customer_message_id', [m.id for t in threads for m in t.messages]),
         all_institutions=Institution.query.order_by(Institution.name).all(),
         ad_info=_ad_info(customer),
-        **_mail_and_tasks_for(customer))
+        **mt)
+
+
+@admin_bp.route('/customers/<int:id>/note', methods=['POST'])
+@login_required
+def customer_note(id):
+    """הערה פנימית בכרטיס הלקוח (שמירה אוטומטית מהסקירה)."""
+    customer = Customer.query.get_or_404(id)
+    customer.admin_note = str((request.get_json(silent=True) or {}).get('note') or '')[:5000]
+    db.session.commit()
+    return jsonify({'ok': True})
 
 
 def _promo_line(customer):

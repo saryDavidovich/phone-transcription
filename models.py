@@ -30,6 +30,7 @@ class Customer(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     # עשה פעולה כלשהי (services/customer_activity.py). ריק = רק התקשר - מוצג ב"מתקשרים" ולא ב"לקוחות"
     activated_at = db.Column(db.DateTime, nullable=True, index=True)
+    admin_note = db.Column(db.Text)       # הערה פנימית בכרטיס הלקוח (רק המנהל רואה)
     recordings = db.relationship('Recording', backref='customer', lazy=True)
     transactions = db.relationship('Transaction', backref='customer', lazy=True)
     # מספרי טלפון נוספים שמשויכים לאותו לקוח/חשבון חיוב (למשל בעל ואשה): יתרה אחת,
