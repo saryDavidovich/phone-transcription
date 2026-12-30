@@ -333,12 +333,28 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
                         return
 
                 _progress_local.call_id = call_id
+                # זיהוי דוברים - רק כשהלקוח ביקש סיכום AI (הסימונים לא מגיעים לתמלול שלו, רק לסיכום)
+                _spk_out, _spk_tok, _spk_tok2 = None, None, None
+                try:
+                    from services import ai_summary as _AS
+                    from services import transcribe_v2 as _TV2
+                    _r = Recording.query.filter_by(call_id=call_id).first()
+                    if _r is not None and _r.want_summary and _AS.enabled_for(Customer.query.get(customer_id)):
+                        _spk_out = []
+                        _spk_tok = _TV2.speakers_on.set(True)
+                        _spk_tok2 = _TV2.speakers_out.set(_spk_out)
+                except Exception:
+                    log.exception('speakers flag')
                 try:
                     from services import transcribe_v3 as _TV3
                     with _TV3.ctx_for_ids(customer_id=customer_id):
                         transcript_raw, actual_duration, is_video = _gemini_from_url(rec_url, language, output_language)
                 finally:
                     _progress_local.call_id = None
+                    if _spk_tok is not None:
+                        _TV2.speakers_on.reset(_spk_tok)
+                        _TV2.speakers_out.reset(_spk_tok2)
+                speakers_text = _spk_out[0] if _spk_out else None
                 transcript_fixed = transcript_raw
                 price_key = 'price_per_20min_video' if is_video else 'price_per_20min_basic'
                 description_tier = 'וידאו' if is_video else 'רגיל'
@@ -406,6 +422,8 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
 
             if rec:
                 rec.transcript = transcript_fixed
+                if speakers_text:
+                    rec.transcript_speakers = speakers_text
                 rec.summary = ''
                 rec.status = 'transcribed'
                 rec.cost = cost
@@ -1322,6 +1340,12 @@ def _gemini_from_url(url, language='he', output_language='he'):
             _report_progress(10 + 80 * chunk_num / max(1, n_chunks))
 
         transcript = '\n\n'.join(transcript_parts) if transcript_parts else None
+        if transcript and TV2.speakers_on.get():
+            # זיהוי דוברים (לסיכום AI): שומרים את הגרסה עם הסימונים, וללקוח - בלי
+            _out = TV2.speakers_out.get()
+            if isinstance(_out, list):
+                _out.append(transcript)
+            transcript = TV2.strip_speakers(transcript)
         if transcript and TV2.STAMP_RE.search(transcript):
             transcript, _st = TV2.finalize_stamps(transcript)
             try:
@@ -2113,7 +2137,7 @@ def _build_word_doc(name, duration_str, transcript_fixed, transcript_raw=None, t
                     continue
                 pp = doc.add_paragraph()
                 set_rtl(pp, justify=not ln.startswith('• '))
-                rr = pp.add_run(ln[2:] if ln.startswith('# ') else ln)
+                rr = pp.add_run((ln[2:] if ln.startswith('# ') else ln).replace('**', ''))
                 set_hebrew_font(rr, size=Pt(14 if ln.startswith('# ') else 12))
                 if ln.startswith('# '):
                     rr.bold = True

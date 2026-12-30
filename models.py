@@ -252,6 +252,7 @@ class Recording(db.Model):
     cost = db.Column(db.Float, default=0.0)
     transcript = db.Column(db.Text)
     summary = db.Column(db.Text)
+    transcript_speakers = db.deferred(db.Column(db.Text))   # התמלול עם סימוני דוברים [ד1] - רק לסיכום AI, לא ללקוח
     want_summary = db.Column(db.Boolean)                 # ביקשו סיכום AI (ברירת מחדל / תפריט / מייל) - services/ai_summary
     summary_at = db.Column(db.DateTime)                  # מתי נוצר הסיכום
     summary_cost = db.Column(db.Float)                   # כמה חויב על הסיכום

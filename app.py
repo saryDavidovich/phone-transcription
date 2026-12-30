@@ -641,6 +641,7 @@ def _migrate_db():
         "ALTER TABLE voice_message_heard ADD COLUMN IF NOT EXISTS announced INTEGER DEFAULT 0",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS admin_note TEXT",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS want_summary BOOLEAN",
+        "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS transcript_speakers TEXT",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_at TIMESTAMP",
         "ALTER TABLE recordings ADD COLUMN IF NOT EXISTS summary_cost DOUBLE PRECISION",
         "ALTER TABLE customers ADD COLUMN IF NOT EXISTS tzintuk_list VARCHAR(40)",

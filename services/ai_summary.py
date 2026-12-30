@@ -69,29 +69,55 @@ def cost(customer, seconds):
 
 
 # ----------------------------------------------------------------------------- יצירה
-SYSTEM = """אתה מסכם הקלטות שתומללו (שיעורים, דרשות, שיחות, פגישות, הודעות). כתוב בעברית.
+SYSTEM = """אתה מסכם הקלטות שתומללו. כתוב בעברית.
+
+שלב א - הבן איזו הקלטה זו (שדה kind):
+- lecture: שיעור / דרשה / הרצאה - דובר אחד מוביל (גם אם יש שאלות מהקהל).
+- dialogue: שיחה בין שניים או יותר, ייעוץ, טיפול, הדרכה, שיחת טלפון.
+- interview: ראיון - אחד שואל ואחד עונה.
+- meeting: ישיבה / פגישה של כמה משתתפים.
+- message: הודעה / הכתבה קצרה.
+בתמלול ייתכנו סימוני דוברים [ד1], [ד2]... (כל מספר = קול אחר). אם אין סימונים - הסק מהתוכן (שאלות ותשובות,
+פנייה בגוף שני, "אמרת ש...") האם מדובר בכמה דוברים.
+
+שלב ב - זהה את המשתתפים לפי התפקיד שעולה מהתוכן (למשל: מטפל / מטופל, מראיין / מרואיין, רב / שואל, יועץ / פונה).
+כתוב עליהם לפי התפקיד, לעולם לא "ד1" / "דובר 2". שם - רק אם נאמר במפורש בהקלטה.
+
+שלב ג - בנה את הסיכום לפי הסוג:
+- שיעור / הרצאה: נושאים מרכזיים, ובכל נושא - הטענות, הראיות והחידושים.
+- שיחה / טיפול / ייעוץ / ראיון: מהלך השיחה לפי השלבים שלה - מה הובא, מה נשאל, מה כל צד אמר והציע, איך זה התפתח,
+  ולאן הגיעו. כתוב "המטופל סיפר ש...", "היועץ הציע ל..." - כך שהקורא יבין את הדו-שיח ואת התוצאה שלו.
+  אחר כך (בשדה outcomes): תובנות, המלצות, הסכמות, החלטות וצעדים להמשך - רק מה שנאמר.
+- ישיבה: נושאים שנדונו, עמדות, החלטות, משימות ואחראים.
+
 כללי ברזל:
-1. סכם רק את מה שנאמר בתמלול. אל תוסיף מידע, הסברים, מקורות או מסקנות שלא נאמרו.
-2. אם מקור (פסוק, גמרא, ספר) הוזכר - כתוב אותו בדיוק כפי שהוזכר. אל תשלים ואל תנחש מראה מקום.
-3. מה שלא ברור בתמלול (מילה משובשת, שם לא ברור) - אל תנחש. ציין אותו ב"לא ברור".
-4. שמור על לשון מכבדת ועל סגנון הדובר. בלי הומור ובלי פרשנות אישית.
-5. אם התמלול קצר מאוד או ריק - החזר תקציר קצר בלבד, בלי נושאים.
+1. רק מה שנאמר בתמלול. בלי מידע, הסברים, מקורות או מסקנות שלא נאמרו.
+2. מקור (פסוק, גמרא, ספר) - בדיוק כפי שהוזכר. אל תשלים ואל תנחש מראה מקום.
+3. מה שלא ברור (מילה משובשת, שם לא ברור, לא ברור מי אמר) - אל תנחש; ציין ב"לא ברור".
+4. לשון מכבדת ועניינית, בלי הומור ובלי פרשנות אישית. בשיחה רגישה (טיפול, ייעוץ) - בעדינות ובדיסקרטיות.
+5. תמלול קצר מאוד או ריק - תקציר קצר בלבד.
 """
 
 SCHEMA = {
     'type': 'OBJECT',
     'properties': {
+        'kind': {'type': 'STRING', 'enum': ['lecture', 'dialogue', 'interview', 'meeting', 'message']},
         'title': {'type': 'STRING', 'description': 'כותרת קצרה להקלטה כולה (עד 10 מילים)'},
-        'overview': {'type': 'STRING', 'description': 'תקציר של 2-5 משפטים'},
-        'sections': {'type': 'ARRAY', 'items': {'type': 'OBJECT', 'properties': {
-            'heading': {'type': 'STRING'}, 'points': {'type': 'ARRAY', 'items': {'type': 'STRING'}}},
-            'required': ['heading', 'points']}},
+        'overview': {'type': 'STRING', 'description': 'תקציר של 2-5 משפטים: מה ההקלטה, מי משתתף, ומה התוצאה'},
+        'participants': {'type': 'ARRAY', 'description': 'משתתפים לפי תפקיד (רק אם יותר מדובר אחד)',
+                         'items': {'type': 'STRING'}},
+        'sections': {'type': 'ARRAY', 'description': 'נושאים (בשיעור) או שלבי השיחה (בשיחה / טיפול / ראיון)',
+                     'items': {'type': 'OBJECT', 'properties': {
+                         'heading': {'type': 'STRING'}, 'points': {'type': 'ARRAY', 'items': {'type': 'STRING'}}},
+                         'required': ['heading', 'points']}},
+        'outcomes': {'type': 'ARRAY', 'description': 'תובנות, המלצות, הסכמות, החלטות וצעדים להמשך (מה שנאמר)',
+                     'items': {'type': 'STRING'}},
         'details': {'type': 'ARRAY', 'description': 'שמות, תאריכים, מספרים, סכומים ומשימות שנאמרו במפורש',
                     'items': {'type': 'STRING'}},
         'sources': {'type': 'ARRAY', 'description': 'מקורות שהוזכרו, בדיוק כפי שנאמרו', 'items': {'type': 'STRING'}},
         'unclear': {'type': 'ARRAY', 'items': {'type': 'STRING'}},
     },
-    'required': ['title', 'overview', 'sections'],
+    'required': ['kind', 'title', 'overview', 'sections'],
 }
 
 
@@ -102,7 +128,8 @@ def _call_gemini(transcript):
     text = (transcript or '')[:MAX_INPUT_CHARS]
     resp = client.models.generate_content(
         model=_setting('ai_summary_model', MODEL),
-        contents=['זה התמלול. סכם אותו לפי הכללים, במבנה המבוקש:\n\n' + text],
+        contents=[('זה התמלול (עם סימוני דוברים [ד1], [ד2]...). ' if '[ד' in text else 'זה התמלול. ') +
+                  'סכם אותו לפי השלבים והכללים, במבנה המבוקש:\n\n' + text],
         config=gtypes.GenerateContentConfig(
             system_instruction=SYSTEM,
             response_mime_type='application/json',
@@ -126,12 +153,17 @@ def to_text(d):
         out.append(f"# {d['title'].strip()}")
     if d.get('overview'):
         out.append(d['overview'].strip())
+    parts = [p.strip() for p in (d.get('participants') or []) if p and p.strip()]
+    if len(parts) > 1:
+        out.append('**משתתפים:** ' + ' · '.join(parts))
     for s in d.get('sections') or []:
         pts = [p.strip() for p in (s.get('points') or []) if p and p.strip()]
         if not (s.get('heading') or pts):
             continue
         out.append(f"## {(s.get('heading') or '').strip()}\n" + '\n'.join(f'• {p}' for p in pts))
-    for key, head in (('details', 'פרטים שנאמרו'), ('sources', 'מקורות שהוזכרו'), ('unclear', 'לא ברור בתמלול')):
+    outcome_head = 'מה יצא מהשיחה' if d.get('kind') in ('dialogue', 'interview', 'meeting') else 'מסקנות ונקודות להמשך'
+    for key, head in (('outcomes', outcome_head), ('details', 'פרטים שנאמרו'), ('sources', 'מקורות שהוזכרו'),
+                      ('unclear', 'לא ברור בתמלול')):
         items = [x.strip() for x in (d.get(key) or []) if x and x.strip()]
         if items:
             out.append(f'## {head}\n' + '\n'.join(f'• {x}' for x in items))
@@ -151,7 +183,9 @@ def generate(rec, customer, charge=True, note=''):
     if price and (customer.balance or 0) < price - 1e-9:
         return None, NO_BALANCE
     try:
-        text = to_text(_call_gemini(rec.transcript))
+        # עם סימוני הדוברים אם יש (הוקלט כשביקשו סיכום) - כך ה-AI מבין דו-שיח ולא רק "סילבוס"
+        src = rec.transcript_speakers if (rec.transcript_speakers or '').strip() else rec.transcript
+        text = to_text(_call_gemini(src))
     except Exception:
         log.exception(f'ai_summary: rec {rec.id} failed')
         return None, 'error'
@@ -281,7 +315,7 @@ def plain_for_fax(text):
     for line in text.split('\n'):
         ln = line.rstrip()
         lines.append(ln[2:] if ln.startswith('# ') else ln[3:] if ln.startswith('## ') else ln)
-    return 'סיכום AI\n\n' + '\n'.join(lines).strip() + '\n\n' + '─' * 20 + '\nהתמלול המלא\n\n'
+    return 'סיכום AI\n\n' + '\n'.join(lines).replace('**', '').strip() + '\n\n' + '─' * 20 + '\nהתמלול המלא\n\n'
 
 
 def send_summary_email(rec, customer, to):

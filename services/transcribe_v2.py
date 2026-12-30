@@ -292,6 +292,28 @@ resplit_used = contextvars.ContextVar('transcribe_v2_resplit', default=False)
 # ───────── מראי מקום (ניסוי): המודל מחזיר את התמלול בקטעים עם זמן התחלה לכל קטע ─────────
 # בתוך התהליך הזמן נשמר כסימן ⟦שניות⟧ (שלא נמחק בניקויים), ובסוף מוחלף ל-[דד:שש] לפי הזמן בקובץ המקורי.
 stamps_on = contextvars.ContextVar('transcribe_v2_stamps', default=False)
+
+# זיהוי דוברים (רק כשהלקוח ביקש סיכום AI - services/ai_summary): המודל מסמן כל החלפת דובר ב-[ד1], [ד2]...
+# הסימונים משמשים רק את הסיכום; ללקוח נשלח התמלול בלי הסימונים (strip_speakers). המספור נשמר בין החלקים
+# דרך "סוף החלק הקודם" שנשלח כרקע (הוא כולל את הסימונים).
+speakers_on = contextvars.ContextVar('transcribe_v2_speakers', default=False)
+speakers_out = contextvars.ContextVar('transcribe_v2_speakers_out', default=None)   # רשימה: התמלול עם הסימונים
+SPEAKER_RE = re.compile(r'\[\s*ד\s*(\d{1,2})\s*\]\s*')
+SPEAKERS_NOTE = ('\n\nSPEAKERS: there may be more than one speaker (a lesson with questions, a conversation, an interview, '
+                 'a counseling session, a meeting). Start a new paragraph whenever the speaker changes, and put a speaker '
+                 'marker at the start of every paragraph: [ד1] for the first voice heard in the recording, [ד2] for the '
+                 'second, and so on. The same voice always keeps the same number - continue the numbering used in the '
+                 'background tail of the previous part. Identify speakers by voice only; do not guess names. If there is '
+                 'only one speaker, mark every paragraph [ד1]. The markers are the ONLY addition allowed - every other rule '
+                 'stays (spoken words only, nothing else).')
+
+
+def strip_speakers(text):
+    """התמלול ללקוח: בלי סימוני הדוברים."""
+    if not text:
+        return text
+    t = SPEAKER_RE.sub('', text)
+    return re.sub(r'[ \t]{2,}', ' ', t).strip()
 STAMP_RE = re.compile(r'⟦(\d+(?:\.\d+)?)⟧ ?')
 STAMP_EVERY = 20       # שניות - לפחות סימן אחד כל כך הרבה זמן
 STAMPS_NOTE = (
@@ -495,6 +517,8 @@ def _transcribe_once(client, gtypes, chunk_bytes, mime_type, language, output_la
         stamped = stamps_on.get()
         if stamped:
             prompt += STAMPS_NOTE + (f' This file is about {int(seconds)} seconds long.' if seconds else '')
+        if speakers_on.get():
+            prompt += SPEAKERS_NOTE
         if attempt:
             prompt += ('\n\nIMPORTANT: your previous answer broke the rules (' + ', '.join(best_issues) +
                        '). Output ONLY the spoken words of this segment, once, in the required language, '

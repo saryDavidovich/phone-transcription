@@ -791,9 +791,20 @@ def _process_student_upload(flask_app, recording_id, local_path, link=None, send
                                                                translate_to_hebrew=(recording.output_language != 'original'))
             else:
                 from services import transcribe_v3 as _TV3
-                with _TV3.ctx_for_ids(customer_id=recording.customer_id):
-                    transcript, duration, is_video = _gemini_from_url(rec_url, recording.language or 'he',
-                                                                      recording.output_language or 'he')
+                from services import transcribe_v2 as _TV2
+                _spk = [] if recording.want_summary else None      # זיהוי דוברים - רק לסיכום AI
+                _t1 = _TV2.speakers_on.set(True) if _spk is not None else None
+                _t2 = _TV2.speakers_out.set(_spk) if _spk is not None else None
+                try:
+                    with _TV3.ctx_for_ids(customer_id=recording.customer_id):
+                        transcript, duration, is_video = _gemini_from_url(rec_url, recording.language or 'he',
+                                                                          recording.output_language or 'he')
+                finally:
+                    if _t1 is not None:
+                        _TV2.speakers_on.reset(_t1)
+                        _TV2.speakers_out.reset(_t2)
+                if _spk:
+                    recording.transcript_speakers = _spk[0]
             if not transcript:
                 recording.status = 'error'
                 db.session.commit()
