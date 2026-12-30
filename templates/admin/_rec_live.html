@@ -46,6 +46,9 @@ window.recPlayClose = function () {
   function tick() {
     if (!document.body.contains(marker)) return;            // עברנו לדף אחר
     if (document.visibilityState !== 'visible') return;      // ימשיך כשהלשונית תוצג שוב
+    // כרטיס לקוח: רשימת ההקלטות עוד לא נטענה (נטענת רק כשנכנסים ללשונית) - לא משווים עד שתיטען
+    if (document.querySelector('.lazy-ph[data-lazy="recordings"]')) { schedule(15000); return; }
+    if (!maxId) maxId = rows().reduce(function (m, r) { return Math.max(m, +r.dataset.recId); }, 0);
     var active = rows().filter(function (r) { return r.querySelector('.rec-gear'); })
                        .map(function (r) { return r.dataset.recId; });
     var url = '/admin/recordings/live?scope=' + encodeURIComponent(scope) + '&after=' + maxId +

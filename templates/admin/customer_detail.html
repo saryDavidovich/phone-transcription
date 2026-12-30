@@ -459,7 +459,7 @@
 </details>
 
 <details class="cd-sec" data-sec="recordings" id="sec-recordings" data-tab="recordings" style="order:1"><summary>🎧 הקלטות ({{ recordings_total }})</summary>
-{% if lite %}<div class="lazy-ph" data-lazy="recordings"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'recordings' not in loaded %}<div class="lazy-ph" data-lazy="recordings"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div id="recNewBanner" onclick="location.reload()" style="margin-top:20px"></div>
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">🎧 הקלטות</span>
@@ -529,7 +529,7 @@ function confirmRecDelete() {
 </details>
 
 <details class="cd-sec" data-sec="ocr" id="sec-ocr" data-tab="writing" style="order:1"><summary>📄 זיהוי כתב יד (OCR)</summary>
-{% if lite %}<div class="lazy-ph" data-lazy="ocr"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'ocr' not in loaded %}<div class="lazy-ph" data-lazy="ocr"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">📄 זיהוי כתב יד (OCR)</span></div>
   <table>
@@ -631,7 +631,7 @@ function confirmOcrDelete() {
 {% endif %}
 
 <details class="cd-sec" data-sec="dictation" id="sec-dictation" data-tab="writing" style="order:2"><summary>🗣️ הקראה ראשונית (כתבי יד)</summary>
-{% if lite %}<div class="lazy-ph" data-lazy="dictation"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'dictation' not in loaded %}<div class="lazy-ph" data-lazy="dictation"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">🗣️ הקראה ראשונית (כתבי יד)</span></div>
   <form method="POST" action="/admin/customers/{{ customer.id }}/manuscript-upload" enctype="multipart/form-data"
@@ -687,7 +687,7 @@ function confirmOcrDelete() {
 {# "✏️ הגהות" - כל סבב תיקונים בנפרד, עם עמודת "שייך להקראה" שמראה בבירור
    לאיזו הקראה מקורית (מהטבלה למעלה) כל סבב שייך - ראה models.ProofingRound. #}
 <details class="cd-sec" data-sec="proofing" id="sec-proofing" data-tab="writing" style="order:3"><summary>✏️ הגהות (תיקונים)</summary>
-{% if lite %}<div class="lazy-ph" data-lazy="proofing"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'proofing' not in loaded %}<div class="lazy-ph" data-lazy="proofing"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div class="table-header"><span class="table-title">✏️ הגהות (תיקונים)</span></div>
   <table>
@@ -804,7 +804,7 @@ function confirmOcrDelete() {
 </details>
 
 <details class="cd-sec" data-sec="money" id="sec-money" data-tab="money" style="order:3"><summary>💳 עסקאות ודוח עלויות</summary>
-{% if lite %}<div class="lazy-ph" data-lazy="money"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'money' not in loaded %}<div class="lazy-ph" data-lazy="money"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card">
   <div id="cost-report" style="padding:12px 16px;border-bottom:1px solid #2d3561;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
     <div style="font-weight:700;flex-basis:100%">📑 דוח עלויות ללקוח (Excel)</div>
@@ -959,7 +959,7 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
 };
 </script>
 {% endif %}
-{% if lite %}<div class="lazy-ph" data-lazy="threads"><span class="lz-spin"></span> טוען...</div>{% else %}
+{% if 'threads' not in loaded %}<div class="lazy-ph" data-lazy="threads"><span class="lz-spin"></span> טוען...</div>{% else %}
 <div style="margin-top:20px" class="table-card" id="sec-newthread">
   <div class="table-header"><span class="table-title">💬 שיחה חדשה עם הלקוח</span></div>
   <form method="POST" action="/admin/customers/{{ customer.id }}/send-message"
@@ -1119,11 +1119,11 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
   @keyframes lzs{to{transform:rotate(360deg)}}
 </style>
 <script>
-/* טעינה מדורגת: העמוד עולה מיד עם הפרטים והכותרות; החלקים הכבדים (הקלטות, OCR, הקראה, הגהות, עסקאות,
-   שיחות) נטענים ברקע מיד אחרי זה - או מיד כשפותחים אחד מהם - ומוחלפים במקום "טוען..." */
+/* טעינה לפי לשונית: הכרטיס עולה מיד עם הסקירה והכותרות. החלקים הכבדים (הקלטות, כתבי יד, עסקאות, שיחות)
+   נטענים רק כשנכנסים ללשונית שלהם - כל לשונית בנפרד (?full=1&tab=...), ומוחלפים במקום "טוען..." */
 (function () {
   if (!document.querySelector('.lazy-ph')) return;
-  var started = null;
+  var started = {};
   function runScripts(el) {
     el.querySelectorAll('script').forEach(function (old) {
       var s = document.createElement('script');
@@ -1131,17 +1131,18 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
       s.textContent = old.textContent; old.replaceWith(s);
     });
   }
-  function load() {
-    if (started) return started;
-    var u = new URL(location.href); u.searchParams.set('full', '1'); u.hash = '';
-    started = fetch(u.toString(), { credentials: 'same-origin', headers: { 'X-Lazy': '1' } })
+  function load(tab) {
+    var secs = Array.prototype.filter.call(document.querySelectorAll('#cdPanes>.cd-sec[data-tab="' + tab + '"]'),
+                                           function (d) { return d.querySelector('.lazy-ph'); });
+    if (!secs.length || started[tab]) return;
+    var u = new URL(location.href); u.searchParams.set('full', '1'); u.searchParams.set('tab', tab); u.hash = '';
+    started[tab] = fetch(u.toString(), { credentials: 'same-origin', headers: { 'X-Lazy': '1' } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
-        document.querySelectorAll('.lazy-ph').forEach(function (ph) {
-          var det = ph.closest('details.cd-sec');
+        secs.forEach(function (det) {
           var src = doc.querySelector('details.cd-sec[data-sec="' + det.dataset.sec + '"]');
-          if (!src) return;
+          if (!src || src.querySelector('.lazy-ph')) return;
           Array.prototype.slice.call(det.children).forEach(function (c) { if (c.tagName !== 'SUMMARY') c.remove(); });
           var sum = src.querySelector('summary'); if (sum) det.querySelector('summary').innerHTML = sum.innerHTML;
           Array.prototype.slice.call(src.children).forEach(function (c) {
@@ -1152,21 +1153,21 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
         document.dispatchEvent(new Event('turbo:load'));   // כפתורי חיוג/העתקה, צ'אטים בסוף וכו' גם בתוכן החדש
         var ry = window.__restoreY;
         if (ry && Date.now() - ry.t < 8000) window.scrollTo(0, ry.y);
-        if (location.hash) { var t = document.getElementById(location.hash.slice(1));
-          if (t) { var dd = t.closest('details.cd-sec'); if (dd) dd.open = true; t.scrollIntoView({block: 'start'}); } }
+        if (location.hash && !/^#tab=/.test(location.hash)) {
+          var t = document.getElementById(location.hash.slice(1));
+          if (t) { var dd = t.closest('details.cd-sec'); if (dd) dd.open = true; t.scrollIntoView({block: 'start'}); }
+        }
       })
       .catch(function () {
-        document.querySelectorAll('.lazy-ph').forEach(function (ph) {
-          ph.innerHTML = 'הטעינה נכשלה - <a href="?full=1" style="color:var(--accent)">טעינת העמוד המלא</a>';
-        });
+        started[tab] = null;
+        secs.forEach(function (det) { var ph = det.querySelector('.lazy-ph');
+          if (ph) ph.innerHTML = 'הטעינה נכשלה - <a href="?full=1" style="color:var(--accent)">טעינת העמוד המלא</a>'; });
       });
-    return started;
   }
-  document.addEventListener('toggle', function (e) {
-    if (e.target.open && e.target.querySelector && e.target.querySelector('.lazy-ph')) load();
-  }, true);
-  if (document.querySelector('details.cd-sec[open] .lazy-ph')) load();
-  else setTimeout(load, 600);
+  window.cdLoadTab = load;
+  document.addEventListener('cdtab', function (e) { load(e.detail); });
+  var cur = document.querySelector('#cdTabs button.on');
+  if (cur) load(cur.dataset.tab);
 })();
 </script>
 <script>
@@ -1194,6 +1195,7 @@ window.cdAmPlay = function (btn, url) {   // בלי autoplay כתכונה (רא�
       if (on) d.open = true;    // בתוך לשונית - החלקים פתוחים (אפשר לקפל)
     });
     ss.set(KT, tab);
+    document.dispatchEvent(new CustomEvent('cdtab', { detail: tab }));
     try { history.replaceState(history.state, '', path + location.search + '#tab=' + tab); } catch (e) {}
     document.getElementById('cdBackDash').style.display = (tab === 'settings' && ss.get(KR)) ? '' : 'none';
     if (anchor) {

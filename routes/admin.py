@@ -1016,25 +1016,26 @@ def customer_detail(id):
     # טעינה מדורגת: בכניסה רגילה העמוד עולה בלי החלקים הכבדים (רק כותרות ומספרים), והדפדפן מביא
     # אותם מיד אחר כך ברקע (?full=1) ומשלים אותם במקום (ראו lazy-ph בתבנית)
     lite = request.args.get('full') != '1' and not show_all
+    # טעינה לפי לשונית (?full=1&tab=writing): רק החלקים הכבדים של הלשונית הזו
+    TAB_SECS = {'recordings': {'recordings'}, 'writing': {'ocr', 'dictation', 'proofing'},
+                'money': {'money'}, 'comm': {'threads'}}
+    ALL_SECS = set().union(*TAB_SECS.values())
+    want_tab = request.args.get('tab')
+    loaded = set() if lite else (TAB_SECS.get(want_tab, set()) if want_tab and not show_all else ALL_SECS)
     LIST_LIMIT = None if show_all else 150
     rec_q = Recording.query.options(*_light(Recording)).filter_by(customer_id=id).order_by(Recording.created_at.desc())
     txn_q = Transaction.query.filter_by(customer_id=id).order_by(Transaction.created_at.desc())
-    if lite:
-        recordings, transactions = [], []
-        recordings_total = Recording.query.filter_by(customer_id=id).count()
-        transactions_total = Transaction.query.filter_by(customer_id=id).count()
-    else:
-        recordings = rec_q.limit(LIST_LIMIT).all() if LIST_LIMIT else rec_q.all()
-        transactions = txn_q.limit(LIST_LIMIT).all() if LIST_LIMIT else txn_q.all()
-        recordings_total = Recording.query.filter_by(customer_id=id).count() if LIST_LIMIT and len(recordings) >= LIST_LIMIT else len(recordings)
-        transactions_total = Transaction.query.filter_by(customer_id=id).count() if LIST_LIMIT and len(transactions) >= LIST_LIMIT else len(transactions)
-    ocr_results = [] if lite else OcrResult.query.options(*_light(OcrResult)).filter_by(customer_id=id).order_by(OcrResult.created_at.desc()).all()
-    manuscript_pages = [] if lite else ManuscriptPage.query.options(*_light(ManuscriptPage)).filter_by(customer_id=id).order_by(ManuscriptPage.created_at.desc()).all()
+    recordings = (rec_q.limit(LIST_LIMIT).all() if LIST_LIMIT else rec_q.all()) if 'recordings' in loaded else []
+    transactions = (txn_q.limit(LIST_LIMIT).all() if LIST_LIMIT else txn_q.all()) if 'money' in loaded else []
+    recordings_total = Recording.query.filter_by(customer_id=id).count() if (not recordings or (LIST_LIMIT and len(recordings) >= LIST_LIMIT)) else len(recordings)
+    transactions_total = Transaction.query.filter_by(customer_id=id).count() if (not transactions or (LIST_LIMIT and len(transactions) >= LIST_LIMIT)) else len(transactions)
+    ocr_results = [] if 'ocr' not in loaded else OcrResult.query.options(*_light(OcrResult)).filter_by(customer_id=id).order_by(OcrResult.created_at.desc()).all()
+    manuscript_pages = [] if 'dictation' not in loaded else ManuscriptPage.query.options(*_light(ManuscriptPage)).filter_by(customer_id=id).order_by(ManuscriptPage.created_at.desc()).all()
     # כל סבבי ההגהה ששייכים לכל כתבי-היד של הלקוח הזה (יכול להיות כמה סבבים
     # על אותו כתב-יד - ראה models.ProofingRound) - כל שורה מסמנת בבירור
     # לאיזה הקראה מקורית היא שייכת (r.manuscript_page), כדי להבדיל בפרופיל
     # הלקוח בין עלות ההקראה הראשונית לבין עלות ההגהה.
-    proofing_rounds = [] if lite else (ProofingRound.query.options(*_light(ProofingRound)).join(ManuscriptPage)
+    proofing_rounds = [] if 'proofing' not in loaded else (ProofingRound.query.options(*_light(ProofingRound)).join(ManuscriptPage)
                         .filter(ManuscriptPage.customer_id == id)
                         .order_by(ProofingRound.requested_at.desc()).all())
     threads = ConversationThread.query.filter_by(customer_id=id).order_by(ConversationThread.created_at.desc()).all()
@@ -1061,7 +1062,8 @@ def customer_detail(id):
         voice_messages=_voice_messages_for(customer.id),
         recordings_total=recordings_total, transactions_total=transactions_total,
         calls_total=calls_q.count(),
-        msg_attachments={} if lite else _attachments_for('customer_message_id', [m.id for t in threads for m in t.messages]),
+        loaded=loaded,
+        msg_attachments={} if 'threads' not in loaded else _attachments_for('customer_message_id', [m.id for t in threads for m in t.messages]),
         all_institutions=Institution.query.order_by(Institution.name).all(),
         ad_info=_ad_info(customer),
         **mt)
