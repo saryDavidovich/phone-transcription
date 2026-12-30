@@ -854,10 +854,10 @@ def _process_student_upload(flask_app, recording_id, local_path, link=None, send
                 if not send:
                     pass          # לקוח פרטי שבחר לא לקבל במייל (התמלול זמין באזור האישי)
                 elif target_email:
-                    _send_email(target_email, transcript, student, rec_url, duration, is_premium=(tier == 'premium'),
-                                summary=summary, summary_note=summary_note)
+                    _send_email(target_email, AS.delivery_transcript(recording, transcript, summary), student, rec_url, duration,
+                                is_premium=(tier == 'premium'), summary=summary, summary_note=summary_note)
                 elif target_fax:
-                    _send_fax(target_fax, AS.plain_for_fax(summary) + transcript, student, duration)
+                    _send_fax(target_fax, AS.plain_for_fax(summary) + AS.delivery_transcript(recording, transcript, summary), student, duration)
             except Exception:
                 log.exception('שליחת תמלול תלמיד נכשלה (התמלול עצמו הצליח)')
         except Exception as e:

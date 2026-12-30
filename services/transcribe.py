@@ -458,10 +458,11 @@ def _process(call_id, rec_url, customer_id, delivery_method, delivered_to, durat
                 source_filename = rec.source_filename if rec else None
                 from routes.recording_proxy import recording_download_url
                 download_url = recording_download_url(rec.id) if rec else ''
-                _send_email(delivered_to, transcript_fixed, customer, download_url, duration_seconds, source_filename=source_filename,
-                            summary=summary, summary_note=summary_note)
+                _send_email(delivered_to, AS.delivery_transcript(rec, transcript_fixed, summary), customer, download_url,
+                            duration_seconds, source_filename=source_filename, summary=summary, summary_note=summary_note)
             elif delivery_method == 'fax':
-                _send_fax(delivered_to, AS.plain_for_fax(summary) + transcript_fixed, customer, duration_seconds, call_id)
+                _send_fax(delivered_to, AS.plain_for_fax(summary) + AS.delivery_transcript(rec, transcript_fixed, summary),
+                          customer, duration_seconds, call_id)
 
             if rec:
                 rec.status = 'delivered'
@@ -617,10 +618,10 @@ def process_pending_recordings(customer_id):
                 summary, summary_note = AS.for_delivery(rec, customer)
                 if rec.delivery_method == 'email' and rec.delivered_to:
                     from routes.recording_proxy import recording_download_url
-                    _send_email(rec.delivered_to, rec.transcript, customer, recording_download_url(rec.id), rec.duration_seconds or 0, is_premium=(rec.transcription_tier == 'premium'),
+                    _send_email(rec.delivered_to, AS.delivery_transcript(rec, rec.transcript, summary), customer, recording_download_url(rec.id), rec.duration_seconds or 0, is_premium=(rec.transcription_tier == 'premium'),
                                 summary=summary, summary_note=summary_note)
                 elif rec.delivery_method == 'fax' and rec.delivered_to:
-                    _send_fax(rec.delivered_to, AS.plain_for_fax(summary) + rec.transcript, customer, rec.duration_seconds or 0, rec.call_id)
+                    _send_fax(rec.delivered_to, AS.plain_for_fax(summary) + AS.delivery_transcript(rec, rec.transcript, summary), customer, rec.duration_seconds or 0, rec.call_id)
                 rec.status = 'delivered'          # בלי זה ההקלטה נשארה "שולחת ללקוח" והתריעה כתקועה
                 db.session.commit()
                 continue

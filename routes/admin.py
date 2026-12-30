@@ -581,6 +581,13 @@ def customers():
         .outerjoin(load_sq, Customer.id == load_sq.c.cid) \
         .outerjoin(rec_sq, Customer.id == rec_sq.c.cid) \
         .add_columns(load_count_col, load_total_col, rec_count_col)
+    if sort == 'potential':
+        # מיון לפי פוטנציאל (services/customer_potential.py) - רק כשבוחרים במיון הזה
+        from services import customer_potential as CP
+        _p = CP.subqueries(db)
+        for _sq in _p:
+            query = query.outerjoin(_sq, Customer.id == _sq.c.cid)
+        potential_col = CP.score_expr(*_p)
 
     # רק לקוחות שעשו פעולה כלשהי; מי שרק התקשר - בלשונית "מתקשרים" (services/customer_activity.py).
     # בחיפוש - גם מתקשרים (מסומנים), כדי שחיפוש מספר תמיד ימצא אותו
@@ -604,6 +611,8 @@ def customers():
         'most_used': [rec_count_col.desc()],
         'load_count': [load_count_col.desc()],
     }
+    if sort == 'potential':
+        sort_map['potential'] = [potential_col.desc(), Customer.created_at.desc()]
     query = query.order_by(*sort_map.get(sort, [Customer.created_at.desc()]))
 
     paginated = query.paginate(page=page, per_page=50)
@@ -617,7 +626,9 @@ def customers():
     load_counts = {row[0].id: row[1] for row in paginated.items}
     load_totals = {row[0].id: float(row[2]) for row in paginated.items}
 
-    return render_template('admin/customers.html',
+    from services import customer_potential as _CPOT
+    return render_template('admin/customers.html', potential=_CPOT.describe(customers_list),
+        dash_ago=__import__('services.customer_dashboard', fromlist=['x']).ago,
         customers=paginated, customers_list=customers_list, search=search,
         recording_counts=recording_counts, load_counts=load_counts, load_totals=load_totals,
         current_sort=sort, callers_count=Customer.query.filter(Customer.activated_at.is_(None)).count())
@@ -1495,11 +1506,12 @@ def send_recordings(id):
                     if not res.get('ok'):
                         raise RuntimeError(res.get('error') or 'שליחת הפקס נכשלה')
             elif send_method == 'email':
-                _send_email(send_to, rec.transcript, customer, rec_url, rec.duration_seconds, source_filename=rec.source_filename, is_premium=(rec.transcription_tier == 'premium'),
+                from services import ai_summary as AS
+                _send_email(send_to, AS.delivery_transcript(rec, rec.transcript, rec.summary), customer, rec_url, rec.duration_seconds, source_filename=rec.source_filename, is_premium=(rec.transcription_tier == 'premium'),
                             summary=rec.summary or None)
             else:
                 from services import ai_summary as AS
-                _send_fax(send_to, AS.plain_for_fax(rec.summary) + (rec.transcript or ''), customer, rec.duration_seconds)
+                _send_fax(send_to, AS.plain_for_fax(rec.summary) + AS.delivery_transcript(rec, rec.transcript or '', rec.summary), customer, rec.duration_seconds)
             sent += 1
         except Exception as e:
             flash(f'שגיאה בשליחת הקלטה {rec_id}: {e}')
@@ -2135,7 +2147,9 @@ def download_word(id):
         from datetime import timezone
         from zoneinfo import ZoneInfo
         call_time = recording.created_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Jerusalem'))
-    output = io.BytesIO(_build_word_doc(name, f'{secs // 60}:{secs % 60:02d}', recording.transcript,
+    from services import ai_summary as _AS
+    output = io.BytesIO(_build_word_doc(name, f'{secs // 60}:{secs % 60:02d}',
+                                        _AS.delivery_transcript(recording, recording.transcript, recording.summary),
                                         title=recording.source_filename or 'תמלול שיחה', call_time=call_time,
                                         summary=recording.summary or None))
 

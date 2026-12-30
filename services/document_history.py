@@ -176,13 +176,14 @@ def _do_send(customer, doc_type, doc, via, to):
         secs = doc.duration_seconds or 0
         if via == 'email':
             from routes.recording_proxy import recording_download_url
-            T._send_email(to, doc.transcript, customer, recording_download_url(doc.id), secs,
+            from services import ai_summary as _AS
+            T._send_email(to, _AS.delivery_transcript(doc, doc.transcript, doc.summary), customer, recording_download_url(doc.id), secs,
                           source_filename=doc.source_filename, is_premium=(doc.transcription_tier == 'premium'),
                           summary=doc.summary or None)
             return True, ''
         from services import ai_summary as AS
         return _send_fax_pdf(to, T._build_pdf_for_fax(name, f'{secs // 60}:{secs % 60:02d}',
-                                                      AS.plain_for_fax(doc.summary) + (doc.transcript or '')),
+                                                      AS.plain_for_fax(doc.summary) + AS.delivery_transcript(doc, doc.transcript or '', doc.summary)),
                              f'transcript_resend_{doc.id}.pdf')
     if doc_type == 'ocr':
         if via == 'email':

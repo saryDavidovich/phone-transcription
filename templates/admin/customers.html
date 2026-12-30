@@ -13,6 +13,7 @@
       <option value="balance" {% if current_sort=='balance' %}selected{% endif %}>מי שיש לו כעת יתרה טעונה</option>
       <option value="most_used" {% if current_sort=='most_used' %}selected{% endif %}>המשתמשים ביותר (הקלטות)</option>
       <option value="load_count" {% if current_sort=='load_count' %}selected{% endif %}>לפי כמות טעינות</option>
+      <option value="potential" {% if current_sort=='potential' %}selected{% endif %}>🔥 לפי פוטנציאל (פעילות ותשלום)</option>
     </select>
     <button class="btn btn-primary" type="submit">🔍 חפש</button>
   </form>
@@ -81,7 +82,7 @@
         <th>הקלטות</th>
         <th>מס' טעינות</th>
         <th>סה"כ טעינות</th>
-        <th>סטטוס</th>
+        <th title="ציון 0-100 לפי שימוש, תשלום ופעילות אחרונה. מחושב מכל ההיסטוריה">פעילות ופוטנציאל</th>
         <th>תאריך הצטרפות</th>
       </tr>
     </thead>
@@ -99,9 +100,14 @@
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer">{{ recording_counts.get(c.id, 0) }}</td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer">{{ load_counts.get(c.id, 0) }}</td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer;color:#10b981">₪{{ "%.2f"|format(load_totals.get(c.id, 0)) }}</td>
-        <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer">
-          {% if c.is_blocked %}<span class="badge badge-red">חסום</span>
-          {% else %}<span class="badge badge-green">פעיל</span>{% endif %}
+        {% set pt = potential.get(c.id) %}
+        <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer;line-height:1.5">
+          {% if c.is_blocked %}<span class="badge badge-red">חסום</span>{% endif %}
+          {% if pt %}
+            <span class="pot pot-{{ pt.color }}" title="ציון {{ pt.score }}/100">{{ pt.label }} <b>{{ pt.score }}</b></span>
+            <div style="font-size:11.5px;color:var(--text2);white-space:nowrap">{{ pt.chips|join(' · ') or '—' }}</div>
+            <div style="font-size:11px;color:var(--text3);white-space:nowrap">הצטרף דרך {{ pt.how }}{% if pt.last %} · אחרון {{ dash_ago(pt.last) }}{% endif %}</div>
+          {% endif %}
         </td>
         <td onclick="location='/admin/customers/{{c.id}}'" style="cursor:pointer;color:var(--text2)">{{ c.created_at | il_time('%d/%m/%Y') }}</td>
       </tr>
@@ -155,4 +161,11 @@ function confirmBulkAction() {
 }
 </script>
 
+<style>
+.pot{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px;white-space:nowrap}
+.pot b{font-weight:800;opacity:.8;margin-right:2px}
+.pot-red{background:rgba(239,68,68,.15);color:#ef4444}.pot-green{background:rgba(16,185,129,.15);color:#10b981}
+.pot-blue{background:rgba(59,130,246,.15);color:#60a5fa}.pot-amber{background:rgba(245,158,11,.15);color:#f59e0b}
+.pot-gray{background:rgba(148,163,184,.15);color:#94a3b8}
+</style>
 {% endblock %}

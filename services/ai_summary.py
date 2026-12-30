@@ -82,6 +82,8 @@ SYSTEM = """אתה מסכם הקלטות שתומללו. כתוב בעברית.
 
 שלב ב - זהה את המשתתפים לפי התפקיד שעולה מהתוכן (למשל: מטפל / מטופל, מראיין / מרואיין, רב / שואל, יועץ / פונה).
 כתוב עליהם לפי התפקיד, לעולם לא "ד1" / "דובר 2". שם - רק אם נאמר במפורש בהקלטה.
+אם יש סימוני דוברים - מלא בשדה speakers לכל סימון את התפקיד (מילה או שתיים, למשל "המטפל", "השואל", "משתתף נוסף").
+אם אי אפשר לדעת את התפקיד - "דובר א'", "דובר ב'".
 
 שלב ג - בנה את הסיכום לפי הסוג:
 - שיעור / הרצאה: נושאים מרכזיים, ובכל נושא - הטענות, הראיות והחידושים.
@@ -116,6 +118,9 @@ SCHEMA = {
                     'items': {'type': 'STRING'}},
         'sources': {'type': 'ARRAY', 'description': 'מקורות שהוזכרו, בדיוק כפי שנאמרו', 'items': {'type': 'STRING'}},
         'unclear': {'type': 'ARRAY', 'items': {'type': 'STRING'}},
+        'speakers': {'type': 'ARRAY', 'description': 'רק אם יש סימוני דוברים: לכל סימון (ד1, ד2...) התפקיד שלו',
+                     'items': {'type': 'OBJECT', 'properties': {'marker': {'type': 'STRING'}, 'role': {'type': 'STRING'}},
+                               'required': ['marker', 'role']}},
     },
     'required': ['kind', 'title', 'overview', 'sections'],
 }
@@ -185,7 +190,14 @@ def generate(rec, customer, charge=True, note=''):
     try:
         # עם סימוני הדוברים אם יש (הוקלט כשביקשו סיכום) - כך ה-AI מבין דו-שיח ולא רק "סילבוס"
         src = rec.transcript_speakers if (rec.transcript_speakers or '').strip() else rec.transcript
-        text = to_text(_call_gemini(src))
+        data = _call_gemini(src)
+        text = to_text(data)
+        roles = {}
+        for sp in data.get('speakers') or []:
+            m = re.search(r'\d+', str(sp.get('marker') or ''))
+            if m and (sp.get('role') or '').strip():
+                roles[m.group(0)] = sp['role'].strip()[:30]
+        rec.speaker_roles = json.dumps(roles, ensure_ascii=False) if roles else None
     except Exception:
         log.exception(f'ai_summary: rec {rec.id} failed')
         return None, 'error'
@@ -203,6 +215,51 @@ def generate(rec, customer, charge=True, note=''):
     db.session.commit()
     log.info(f'ai_summary: rec {rec.id} summarized ({len(text)} chars), charged {price}')
     return text, None
+
+
+_LETTERS = 'אבגדהוזחטי'
+
+
+def labeled_transcript(rec):
+    """תמלול עם שמות הדוברים ("המטפל: ...") - נשלח ללקוח רק כשיש סיכום AI. אין סימונים - None."""
+    raw = (getattr(rec, 'transcript_speakers', None) or '').strip()
+    if not raw:
+        return None
+    from services.transcribe_v2 import SPEAKER_RE
+    try:
+        roles = json.loads(rec.speaker_roles) if getattr(rec, 'speaker_roles', None) else {}
+    except ValueError:
+        roles = {}
+    nums = sorted({int(n) for n in SPEAKER_RE.findall(raw)})
+    if len(nums) < 2:
+        return None          # דובר אחד - אין מה לסמן
+
+    def label(m):
+        n = m.group(1)
+        name = roles.get(n) or (f"דובר {_LETTERS[int(n) - 1]}'" if 0 < int(n) <= len(_LETTERS) else f'דובר {n}')
+        return f'{name}: '
+    out = []
+    for para in raw.split('\n'):
+        p = para.strip()
+        if not p:
+            out.append('')
+            continue
+        # סימון באמצע פסקה = החלפת דובר: מתחילים שורה חדשה
+        p = SPEAKER_RE.sub(lambda m: '\n' + label(m), p).strip()
+        out.append(p)
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).strip()
+
+
+def delivery_transcript(rec, transcript, summary):
+    """התמלול שנשלח ללקוח: עם סיכום AI - עם זיהוי הדוברים (אם יש); אחרת - כרגיל."""
+    if summary and rec is not None:
+        try:
+            lab = labeled_transcript(rec)
+            if lab:
+                return lab
+        except Exception:
+            log.exception('labeled transcript')
+    return transcript
 
 
 def for_delivery(rec, customer):
@@ -339,7 +396,8 @@ def send_summary_email(rec, customer, to):
         from services.transcribe import _build_word_doc
         name = getattr(customer, 'name', None) or getattr(customer, 'phone', '') or ''
         secs = rec.duration_seconds or 0
-        word = _build_word_doc(name, f'{secs // 60}:{secs % 60:02d}', rec.transcript or '', title=title, summary=rec.summary)
+        word = _build_word_doc(name, f'{secs // 60}:{secs % 60:02d}', delivery_transcript(rec, rec.transcript or '', rec.summary),
+                               title=title, summary=rec.summary)
         msg.attachment = Attachment(FileContent(base64.b64encode(word).decode()), FileName(f'סיכום_{name}.docx'),
                                     FileType('application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
                                     Disposition('attachment'))
